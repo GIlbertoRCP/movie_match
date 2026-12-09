@@ -9,14 +9,30 @@
   --font-serif: 'Newsreader', Georgia, serif;
 }
 
+:root {
+  --accent-tungsten: #B86426;
+  --accent-tungsten-bright: #C97230;
+  --accent-tungsten-soft: rgba(184, 100, 38, 0.12);
+  --accent-tungsten-ring: rgba(184, 100, 38, 0.34);
+  --ground: #F6F2EA;
+}
+
+html.dark {
+  --accent-tungsten: #E59A4D;
+  --accent-tungsten-bright: #F0AE68;
+  --accent-tungsten-soft: rgba(229, 154, 77, 0.14);
+  --accent-tungsten-ring: rgba(229, 154, 77, 0.38);
+  --ground: #11100E;
+}
+
 /* Browser surfaces carry the palette too. */
 ::selection {
-  background: #1c1917;
+  background: #B86426;
   color: #fafaf9;
 }
 html.dark ::selection {
-  background: #f5f5f4;
-  color: #1c1917;
+  background: #E59A4D;
+  color: #141210;
 }
 
 @layer base {
@@ -62,18 +78,35 @@ html.dark ::-webkit-scrollbar-thumb {
   background: #A8A29E;
 }
 
-/* Warm archival paper ground (light) & velvet screening room (dark) */
+/* Warm archival paper ground (light) & velvet screening room with tungsten projector glow (dark) */
 .ambient-bg {
+  position: relative;
   background:
+    radial-gradient(ellipse 75% 42% at 50% -10%, rgba(184, 100, 38, 0.09) 0%, transparent 68%),
     radial-gradient(ellipse 85% 50% at 50% -12%, #ECE5D8 0%, transparent 72%),
     radial-gradient(ellipse 55% 45% at 90% 10%, rgba(226, 217, 201, 0.55) 0%, transparent 65%),
     #F6F2EA;
 }
 html.dark .ambient-bg {
   background:
+    radial-gradient(ellipse 70% 42% at 50% -12%, rgba(229, 154, 77, 0.11) 0%, transparent 65%),
     radial-gradient(ellipse 85% 50% at 50% -12%, #24201C 0%, transparent 72%),
     radial-gradient(ellipse 55% 45% at 90% 10%, rgba(44, 38, 32, 0.45) 0%, transparent 65%),
     #11100E;
+}
+
+/* Ultra-subtle 35mm archival grain overlay (CSS-only inline SVG, zero network cost) */
+.ambient-bg::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+html.dark .ambient-bg::before {
+  opacity: 0.04;
 }
 
 /* Elevated programme card surface — clean separation from the warm ground */
@@ -86,6 +119,81 @@ html.dark .programme-card {
   background-color: #1A1816;
   border: 1px solid #2B2723;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 32px -18px rgba(0, 0, 0, 0.55);
+}
+
+/* 35mm film-gate corner registration ticks */
+.film-gate {
+  position: relative;
+}
+.film-gate::before,
+.film-gate::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-color: rgba(184, 100, 38, 0.45);
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+html.dark .film-gate::before,
+html.dark .film-gate::after {
+  border-color: rgba(229, 154, 77, 0.4);
+}
+.film-gate::before {
+  top: 7px;
+  left: 7px;
+  border-top: 1.5px solid;
+  border-left: 1.5px solid;
+}
+.film-gate::after {
+  bottom: 7px;
+  right: 7px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+}
+
+/* Perforated Screening Ticket divider with semicircular side punches */
+.ticket-tear {
+  position: relative;
+  border-top: 1px dashed #DFD7C8;
+}
+html.dark .ticket-tear {
+  border-top-color: #342F2A;
+}
+.ticket-tear::before,
+.ticket-tear::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: var(--ground);
+  border: 1px solid #E5DFD4;
+}
+html.dark .ticket-tear::before,
+html.dark .ticket-tear::after {
+  border-color: #2B2723;
+}
+.ticket-tear::before {
+  left: -10px;
+}
+.ticket-tear::after {
+  right: -10px;
+}
+
+/* Warm Tungsten accent utility classes */
+.text-tungsten {
+  color: var(--accent-tungsten);
+}
+.bg-tungsten {
+  background-color: var(--accent-tungsten);
+}
+.bg-tungsten-soft {
+  background-color: var(--accent-tungsten-soft);
+}
+.border-tungsten {
+  border-color: var(--accent-tungsten-ring);
 }
 
 /* Editorial poster shadow — the signature lifted cinema print */

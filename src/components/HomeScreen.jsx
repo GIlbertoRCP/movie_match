@@ -3,21 +3,19 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Bookmark,
-  Check,
-  Copy,
-  EyeOff,
   Film,
   Loader2,
   Sparkles,
-  Trash2,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import ContextBar from './ContextBar';
+import ScreeningRoom from './ScreeningRoom';
 import { useGame, roomCodeFromUrl } from '../game/useGame';
 import { errorMessage } from '../game/errors';
-import { inputClass, primaryButton, secondaryButton, quietButton, mutedText } from './ui';
+import { inputClass, primaryButton, secondaryButton, quietButton, tungstenButton, mutedText } from './ui';
 
 const NAME_MAX = 20;
 const CODE_LENGTH = 4;
@@ -137,44 +135,48 @@ export default function HomeScreen({
   livePoolSize = null,
   region = 'US',
   onChangeRegion = null,
+  format = 'quick',
+  onChangeFormat = null,
+  seedMovie = null,
+  onSelectSeedMovie = null,
   initialMultiOpen = false,
   onStartSolo,
+  onStartBracket,
   onStartSavedList,
+  onStartSavedBracket,
   soloStarting,
   soloError,
   savedMovies = [],
   onRemoveSaved,
+  diary = [],
+  useDiaryPrior = true,
+  onToggleDiaryPrior,
+  onRateDiaryEntry,
+  onRemoveDiaryEntry,
+  onAddDiaryMovie,
+  programmes = [],
+  onClearProgrammes,
+  onExportBackup,
+  onImportBackup,
   seenCount = 0,
   onClearSeen,
 }) {
   const { createRoom, joinRoom, notice, savedName, connected } = useGame();
   const initialCode = roomCodeFromUrl();
   const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
-  const [savedOpen, setSavedOpen] = useState(false);
-  const [copiedSaved, setCopiedSaved] = useState(false);
+  const [roomDrawerOpen, setRoomDrawerOpen] = useState(false);
   const [name, setName] = useState(savedName);
   const [code, setCode] = useState(initialCode);
   const [pending, setPending] = useState(null); // 'create' | 'join'
   const [roomError, setRoomError] = useState(null);
 
-  async function handleCopySaved() {
-    const text = savedMovies
-      .map((m) => (m.year ? `${m.title} (${m.year})` : m.title))
-      .join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedSaved(true);
-      setTimeout(() => setCopiedSaved(false), 1800);
-    } catch {
-      // ignore
-    }
-  }
-
   const trimmedName = name.trim();
   const nameValid = trimmedName.length > 0;
   const codeValid = code.length === CODE_LENGTH;
   const statusMsg = soloError ?? roomError ?? notice;
-  const poolTooSmall = typeof livePoolSize === 'number' && livePoolSize < 2;
+  const minPoolRequired = format === 'bracket' ? 4 : 2;
+  const poolTooSmall = typeof livePoolSize === 'number' && livePoolSize < minPoolRequired;
+  const archiveCount = savedMovies.length + diary.length + programmes.length;
 
   async function runRoomAction(kind, action) {
     setPending(kind);
@@ -221,107 +223,24 @@ export default function HomeScreen({
             <Users size={15} aria-hidden="true" />
             <span>Watch with someone</span>
           </button>
-          {savedMovies.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSavedOpen((o) => !o)}
-              className={`${quietButton} cursor-pointer`}
-              aria-expanded={savedOpen}
-            >
-              <Bookmark size={15} aria-hidden="true" />
-              Saved ({savedMovies.length})
-            </button>
-          )}
-          {seenCount > 0 && onClearSeen && (
-            <button
-              type="button"
-              onClick={onClearSeen}
-              className={`${quietButton} cursor-pointer`}
-              title="Reset your marked-seen films so they can appear again"
-            >
-              <EyeOff size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">{seenCount} seen · Reset</span>
-              <span className="sm:hidden">{seenCount}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setRoomDrawerOpen(true)}
+            className={`${quietButton} cursor-pointer`}
+          >
+            <Bookmark size={15} aria-hidden="true" />
+            <span>Screening Room</span>
+            {archiveCount > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-tungsten-soft border border-tungsten px-1 font-serif text-[10px] tabular-nums text-tungsten">
+                {archiveCount}
+              </span>
+            )}
+          </button>
           <ThemeToggle />
         </div>
       </header>
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 pb-12 pt-6 sm:px-6 sm:pt-8 space-y-7">
-        {/* Saved List Drawer (if toggled) */}
-        {savedOpen && savedMovies.length > 0 && (
-          <section aria-label="Saved movies" className="programme-card rounded-2xl p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D9] pb-3 dark:border-[#2A2622]">
-              <h2 className="font-serif text-xl text-stone-900 dark:text-stone-50">
-                Saved to watch
-              </h2>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopySaved}
-                  className={`${quietButton} text-xs cursor-pointer`}
-                >
-                  {copiedSaved ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                  {copiedSaved ? 'Copied' : 'Copy list'}
-                </button>
-                {savedMovies.length >= 2 && onStartSavedList && (
-                  <button
-                    type="button"
-                    disabled={soloStarting}
-                    onClick={() => {
-                      setSavedOpen(false);
-                      onStartSavedList(savedMovies.map((m) => m.id));
-                    }}
-                    className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
-                  >
-                    Calibrate saved list
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSavedOpen(false)}
-                  className={`${quietButton} cursor-pointer`}
-                  aria-label="Close saved list"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-            <ul className="divide-y divide-[#EAE4D9] dark:divide-[#2A2622]">
-              {savedMovies.map((m) => (
-                <li key={m.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {m.posterUrl && (
-                      <img
-                        src={m.posterUrl}
-                        alt=""
-                        className="h-10 w-7 shrink-0 rounded object-cover bg-stone-200 dark:bg-stone-800"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-stone-900 dark:text-stone-100">
-                        {m.title}
-                      </p>
-                      <p className={`text-xs tabular-nums ${mutedText}`}>
-                        {m.year ?? '—'}
-                        {m.runtime ? ` · ${m.runtime}m` : ''}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveSaved(m.id)}
-                    className={`${quietButton} cursor-pointer`}
-                    aria-label={`Remove ${m.title}`}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
 
         {/* Optional Multiplayer Room Panel */}
         {multiOpen && (
@@ -447,10 +366,10 @@ export default function HomeScreen({
           </div>
         </section>
 
-        {/* ONE Unified Calibration Console (Mood + Inline Filters + Pool Count + Primary CTA) */}
+        {/* ONE Unified Calibration Console (Mood + Format + Seed + Filters + CTA) */}
         <section
           aria-label="Calibration console"
-          className="programme-card rounded-2xl p-5 sm:p-6"
+          className="programme-card film-gate rounded-2xl p-5 sm:p-6"
         >
           <ContextBar
             meta={meta}
@@ -461,24 +380,36 @@ export default function HomeScreen({
             poolSize={livePoolSize}
             region={region}
             onChangeRegion={onChangeRegion}
+            format={format}
+            onChangeFormat={onChangeFormat}
+            seedMovie={seedMovie}
+            onSelectSeedMovie={onSelectSeedMovie}
             primaryAction={
               <button
                 type="button"
                 disabled={soloStarting || poolTooSmall}
-                onClick={onStartSolo}
-                className={`${primaryButton} px-5 py-2.5 text-sm cursor-pointer`}
+                onClick={format === 'bracket' ? onStartBracket : onStartSolo}
+                className={`${format === 'bracket' ? tungstenButton : primaryButton} px-5 py-2.5 text-sm cursor-pointer`}
               >
                 {soloStarting ? (
                   <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : format === 'bracket' ? (
+                  <Trophy size={16} aria-hidden="true" />
                 ) : (
                   <Sparkles size={16} aria-hidden="true" />
                 )}
                 <span>
                   {soloStarting
-                    ? 'Picking opening pair…'
+                    ? format === 'bracket'
+                      ? 'Seeding bracket…'
+                      : 'Picking opening pair…'
                     : poolTooSmall
                       ? 'Relax a filter'
-                      : 'Start calibration'}
+                      : format === 'bracket'
+                        ? 'Launch 8-film Showdown'
+                        : format === 'deep'
+                          ? 'Start 10-round Deep Dive'
+                          : 'Start calibration'}
                 </span>
                 {!soloStarting && !poolTooSmall && <ArrowRight size={15} aria-hidden="true" />}
               </button>
@@ -499,30 +430,30 @@ export default function HomeScreen({
           className="grid gap-6 border-t border-[#E5DFD4] pt-7 sm:grid-cols-3 dark:border-[#2A2622]"
         >
           <div>
-            <p className={`font-serif text-lg tabular-nums ${mutedText}`}>01</p>
+            <p className="font-serif text-lg tabular-nums text-tungsten">01</p>
             <h2 className="mt-1 font-serif text-xl text-stone-900 dark:text-stone-50">
-              Six fast choices
+              Quick, Deep Dive, or Showdown
             </h2>
             <p className={`mt-1 text-xs leading-relaxed ${mutedText}`}>
-              Coarse-to-fine active learning slices 384-dim film embeddings—no swiping through 40 cards.
+              Calibrate in 6 or 10 active-learning rounds, seed from a film you love, or run an 8-film elimination bracket.
             </p>
           </div>
           <div>
-            <p className={`font-serif text-lg tabular-nums ${mutedText}`}>02</p>
+            <p className="font-serif text-lg tabular-nums text-tungsten">02</p>
             <h2 className="mt-1 font-serif text-xl text-stone-900 dark:text-stone-50">
-              Playable right now
+              Steer &amp; double-feature live
             </h2>
             <p className={`mt-1 text-xs leading-relaxed ${mutedText}`}>
-              Filter by streaming subscriptions, runtime, decades, or drop in your Letterboxd watchlist.csv.
+              Watch your 6-axis Taste Fingerprint morph, nudge picks Darker or Faster on the fly, or pair a complementary nightcap.
             </p>
           </div>
           <div>
-            <p className={`font-serif text-lg tabular-nums ${mutedText}`}>03</p>
+            <p className="font-serif text-lg tabular-nums text-tungsten">03</p>
             <h2 className="mt-1 font-serif text-xl text-stone-900 dark:text-stone-50">
-              Explainable &amp; fair
+              Playable &amp; fair for groups
             </h2>
             <p className={`mt-1 text-xs leading-relaxed ${mutedText}`}>
-              See which choices drove each pick—and let groups converge with Nash Social Welfare.
+              Filter by streaming subscriptions or Letterboxd CSV—and let rooms converge with Nash Social Welfare.
             </p>
           </div>
         </section>
@@ -531,6 +462,31 @@ export default function HomeScreen({
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
         This product uses the TMDB API but is not endorsed or certified by TMDB.
       </footer>
+
+      <AnimatePresence>
+        {roomDrawerOpen && (
+          <ScreeningRoom
+            savedMovies={savedMovies}
+            diary={diary}
+            seenCount={seenCount}
+            programmes={programmes}
+            useDiaryPrior={useDiaryPrior}
+            onToggleDiaryPrior={onToggleDiaryPrior}
+            onRemoveSaved={onRemoveSaved}
+            onRateDiaryEntry={onRateDiaryEntry}
+            onRemoveDiaryEntry={onRemoveDiaryEntry}
+            onAddDiaryMovie={onAddDiaryMovie}
+            onClearSeen={onClearSeen}
+            onClearProgrammes={onClearProgrammes}
+            onStartSavedList={onStartSavedList}
+            onStartSavedBracket={onStartSavedBracket}
+            onExportBackup={onExportBackup}
+            onImportBackup={onImportBackup}
+            busy={soloStarting}
+            onClose={() => setRoomDrawerOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

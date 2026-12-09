@@ -3,6 +3,8 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, SkipForward, Loader2, Undo2 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import PlayerChips from './game/PlayerChips';
+import LobbyCard3D from './LobbyCard3D';
+import TasteFingerprint from './TasteFingerprint';
 import { quietButton, secondaryButton, tagChip, mutedText } from './ui';
 
 const LANG_LABELS = {
@@ -65,9 +67,9 @@ function StepPips({ round, totalRounds, done = false }) {
             key={step}
             className={`h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none ${
               current
-                ? 'w-7 bg-stone-900 dark:bg-stone-100'
+                ? 'w-7 bg-tungsten'
                 : completed
-                  ? 'w-2.5 bg-stone-900/75 dark:bg-stone-100/80'
+                  ? 'w-2.5 bg-stone-900/80 dark:bg-stone-100/85'
                   : 'w-2.5 bg-stone-300 dark:bg-stone-700'
             }`}
           />
@@ -99,31 +101,36 @@ function FilmCard({
     Boolean(film.overview && film.overview !== film.toneHook) || (film.cast?.length ?? 0) > 0;
 
   return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0, x: side === 'left' ? -14 : 14, scale: 0.98 }}
-      animate={
-        reduced
-          ? { opacity: receding ? 0.45 : 1 }
-          : chosen
-            ? { opacity: 1, x: 0, scale: 1.015 }
-            : receding
-              ? { opacity: 0.42, x: side === 'left' ? -8 : 8, scale: 0.95 }
-              : { opacity: 1, x: 0, scale: 1 }
-      }
-      exit={
-        reduced
-          ? undefined
-          : { opacity: 0, y: chosen ? -10 : 8, scale: chosen ? 1.02 : 0.95 }
-      }
-      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-      onMouseEnter={() => onHoverChange?.(film.posterUrl || null)}
-      onMouseLeave={() => onHoverChange?.(null)}
-      className={`group relative flex w-full flex-col rounded-2xl programme-card transition-shadow duration-200 ${
-        chosen
-          ? 'ring-2 ring-stone-900 dark:ring-stone-100'
-          : 'hover:-translate-y-0.5 hover:border-stone-400 dark:hover:border-stone-600'
-      }`}
+    <LobbyCard3D
+      disabled={disabled || chosen || receding}
+      maxTilt={4.2}
+      className="flex w-full rounded-2xl"
     >
+      <motion.div
+        initial={reduced ? false : { opacity: 0, x: side === 'left' ? -14 : 14, scale: 0.98 }}
+        animate={
+          reduced
+            ? { opacity: receding ? 0.45 : 1 }
+            : chosen
+              ? { opacity: 1, x: 0, scale: 1.015 }
+              : receding
+                ? { opacity: 0.42, x: side === 'left' ? -8 : 8, scale: 0.95 }
+                : { opacity: 1, x: 0, scale: 1 }
+        }
+        exit={
+          reduced
+            ? undefined
+            : { opacity: 0, y: chosen ? -10 : 8, scale: chosen ? 1.02 : 0.95 }
+        }
+        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        onMouseEnter={() => onHoverChange?.(film.posterUrl || null)}
+        onMouseLeave={() => onHoverChange?.(null)}
+        className={`group relative flex w-full flex-col rounded-2xl programme-card film-gate transition-shadow duration-200 ${
+          chosen
+            ? 'ring-2 ring-[#B86426] dark:ring-[#E59A4D]'
+            : 'hover:border-stone-400 dark:hover:border-stone-600'
+        }`}
+      >
       <button
         type="button"
         disabled={disabled}
@@ -156,7 +163,7 @@ function FilmCard({
                 animate={{ opacity: 1, scale: 1 }}
                 className="absolute inset-0 grid place-items-center bg-stone-950/45 backdrop-blur-[1px]"
               >
-                <span className="inline-flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-stone-50 text-stone-900 shadow-lg">
+                <span className="inline-flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-tungsten text-stone-50 dark:text-[#141210] shadow-lg">
                   <Check size={22} strokeWidth={2.5} aria-hidden="true" />
                 </span>
               </motion.div>
@@ -251,13 +258,14 @@ function FilmCard({
           type="button"
           disabled={disabled}
           onClick={onChoose}
-          className="rounded-full px-2.5 sm:px-3 py-1 font-medium text-stone-800 group-hover:bg-stone-900 group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-stone-100 dark:group-hover:text-stone-900 transition-colors cursor-pointer disabled:opacity-40"
+          className="rounded-full px-2.5 sm:px-3 py-1 font-medium text-stone-800 group-hover:bg-[#B86426] group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-[#E59A4D] dark:group-hover:text-[#161310] transition-colors cursor-pointer disabled:opacity-40"
         >
           <span className="hidden sm:inline">Pick this vibe</span>
           <span className="sm:hidden">Pick</span>
         </button>
       </div>
-    </motion.div>
+      </motion.div>
+    </LobbyCard3D>
   );
 }
 
@@ -382,25 +390,36 @@ export default function PairwiseRound({
         <ThemeToggle />
       </header>
 
-      {/* Live "Taste Locking In" Signal Strip */}
-      {!waitingForOthers && tasteSignal?.tags?.length > 0 && (
+      {/* Live "Taste Locking In" Signal Strip + Morphing 6-Axis Fingerprint */}
+      {!waitingForOthers && (tasteSignal?.tags?.length > 0 || tasteSignal?.fingerprint?.length === 6) && (
         <div
           aria-live="polite"
-          className="relative z-10 mx-auto mt-2.5 flex flex-wrap items-center justify-center gap-1.5 px-4 text-xs"
+          className="relative z-10 mx-auto mt-2.5 flex flex-wrap items-center justify-center gap-2.5 px-4 text-xs"
         >
-          <span className={`text-[11px] uppercase tracking-[0.1em] ${mutedText}`}>
-            Locking in
-            {tasteSignal.convergencePct > 0 ? (
-              <span className="ml-1 font-serif text-xs tabular-nums text-stone-800 dark:text-stone-200">
-                {tasteSignal.convergencePct}%
-              </span>
-            ) : null}
-          </span>
-          {tasteSignal.tags.map((tag) => (
-            <span key={tag} className={tagChip}>
-              {tag}
-            </span>
-          ))}
+          {tasteSignal?.fingerprint?.length === 6 && (
+            <div className="flex items-center gap-2 rounded-full border border-[#E5DFD4] bg-white/80 pl-1.5 pr-3 py-0.5 dark:border-[#2B2723] dark:bg-[#1A1816]/85 backdrop-blur-xs">
+              <TasteFingerprint axes={tasteSignal.fingerprint} variant="mini" />
+              <div className="flex flex-col leading-tight">
+                <span className={`text-[10px] uppercase tracking-[0.12em] ${mutedText}`}>
+                  Taste vector
+                </span>
+                <span className="font-serif text-xs tabular-nums text-stone-900 dark:text-stone-100">
+                  {tasteSignal.convergencePct > 0
+                    ? `${tasteSignal.convergencePct}% locked`
+                    : 'Calibrating'}
+                </span>
+              </div>
+            </div>
+          )}
+          {tasteSignal?.tags?.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {tasteSignal.tags.map((tag) => (
+                <span key={tag} className={tagChip}>
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -469,7 +488,7 @@ export default function PairwiseRound({
                 {/* Editorial VS Medallion */}
                 <div
                   aria-hidden="true"
-                  className="grid pointer-events-none absolute left-1/2 top-[34%] sm:top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-8 w-8 sm:h-11 sm:w-11 place-items-center rounded-full border border-[#E5DFD4] bg-[#F6F2EA] font-serif italic text-xs sm:text-base text-stone-700 shadow-xs dark:border-[#2B2723] dark:bg-[#11100E] dark:text-stone-300"
+                  className="grid pointer-events-none absolute left-1/2 top-[34%] sm:top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-8 w-8 sm:h-11 sm:w-11 place-items-center rounded-full border border-tungsten bg-[#F6F2EA] font-serif italic text-xs sm:text-base text-tungsten shadow-sm dark:bg-[#11100E]"
                 >
                   vs
                 </div>

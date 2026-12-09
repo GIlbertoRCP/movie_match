@@ -268,7 +268,7 @@ export default function MoodSelector({
                       ? { duration: 0 }
                       : { type: 'spring', stiffness: 380, damping: 32 }
                   }
-                  className="absolute inset-0 rounded-2xl bg-stone-900 dark:bg-stone-100"
+                  className="absolute inset-0 rounded-2xl bg-stone-900 ring-1 ring-inset ring-[#E59A4D]/45 dark:bg-stone-100 dark:ring-[#B86426]/45"
                   aria-hidden="true"
                 />
               )}
@@ -283,7 +283,7 @@ export default function MoodSelector({
                   >
                     {card.code}
                   </span>
-                  <div className={active ? 'text-stone-50 dark:text-stone-900' : 'text-stone-800 dark:text-stone-200'}>
+                  <div className={active ? 'text-[#E59A4D] dark:text-[#B86426]' : 'text-stone-800 dark:text-stone-200'}>
                     <MoodEmblem id={card.id} active={active} hovered={hovered} reduced={reduced} />
                   </div>
                 </div>

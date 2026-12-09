@@ -1,28 +1,41 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
 import { useGame } from '../../game/useGame';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
+  extendSoloSession,
+  fetchDoubleFeature,
   fetchPoolCount,
   fetchProviders,
   fetchShowcase,
   fetchSimilarMovies,
+  readDiary,
   readPreferredProviders,
+  readProgrammes,
   readRegion,
   readSavedMovies,
   readSeenIds,
+  readUseDiaryPrior,
+  startBracket,
   startSoloCalibration,
+  steerSoloVector,
   submitSoloAction,
   submitSoloVote,
   undoSoloVote,
+  writeDiary,
   writePreferredProviders,
+  writeProgrammes,
   writeRegion,
   writeSavedMovies,
   writeSeenIds,
+  writeUseDiaryPrior,
 } from '../../api/soloApi';
 import HomeScreen from '../HomeScreen';
 import PairwiseRound from '../PairwiseRound';
 import MatchBreakdown from '../MatchBreakdown';
+import BracketMode from '../BracketMode';
+import ProjectorReveal from '../ProjectorReveal';
 import ThemeToggle from '../ThemeToggle';
 import Lobby from './Lobby';
 import Results from './Results';
@@ -53,7 +66,7 @@ const DEFAULT_FILTERS = {
   totalRounds: 6,
 };
 
-// Unified router for both Solo-First Mode (default) and Optional Multiplayer Rooms.
+// Unified router for Solo-First Mode (Quick / Deep Dive / Showdown) and Optional Multiplayer Rooms.
 export default function GameScreens() {
   const {
     room,
@@ -66,6 +79,7 @@ export default function GameScreens() {
     leave,
   } = useGame();
   const viewport = useVisualViewport();
+  const reduced = useReducedMotion();
 
   // Catalog metadata (providers, mood presets, decades, localMedia status)
   const [meta, setMeta] = useState(null);
@@ -74,22 +88,44 @@ export default function GameScreens() {
     ...DEFAULT_FILTERS,
     providers: readPreferredProviders(),
   }));
+  const [format, setFormat] = useState('quick'); // 'quick' | 'deep' | 'bracket'
+  const [seedMovie, setSeedMovie] = useState(null);
   const [watchlistInfo, setWatchlistInfo] = useState(null);
   const [livePoolSize, setLivePoolSize] = useState(null);
   const [region, setRegion] = useState(readRegion);
   const [openMultiOnHome, setOpenMultiOnHome] = useState(false);
 
-  // Local saved & seen persistence
+  // Local Screening Room persistence (Saved List, Seen IDs, Watch Diary, Past Programmes)
   const [savedMovies, setSavedMovies] = useState(readSavedMovies);
   const [seenIds, setSeenIds] = useState(readSeenIds);
+  const [diary, setDiary] = useState(readDiary);
+  const [useDiaryPrior, setUseDiaryPrior] = useState(readUseDiaryPrior);
+  const [programmes, setProgrammes] = useState(readProgrammes);
   const savedIds = useMemo(() => new Set(savedMovies.map((m) => m.id)), [savedMovies]);
+  const likedHistoryIds = useMemo(
+    () => (useDiaryPrior ? diary.filter((d) => d.rating === 'loved').map((d) => d.id) : []),
+    [diary, useDiaryPrior]
+  );
 
-  // Solo session state
-  const [solo, setSolo] = useState(null); // { sessionId, round, totalRounds, calibrationStage, poolSize, done, pair, recommendations }
+  // Solo calibration & Cinema Showdown bracket state
+  const [solo, setSolo] = useState(null);
+  const [bracket, setBracket] = useState(null); // { films, poolSize, customWatchlistIds? }
+  const [revealing, setRevealing] = useState(false);
   const [soloBusy, setSoloBusy] = useState(false);
+  const [steeringBusy, setSteeringBusy] = useState(false);
+  const [extendingBusy, setExtendingBusy] = useState(false);
   const [soloActionBusyId, setSoloActionBusyId] = useState(null);
   const [soloError, setSoloError] = useState(null);
   const [roomVoteBusy, setRoomVoteBusy] = useState(false);
+  const archivedSessionsRef = useRef(new Set());
+
+  const archiveProgramme = useCallback((entry) => {
+    setProgrammes((prev) => {
+      const next = [entry, ...prev.filter((p) => p.id !== entry.id)].slice(0, 12);
+      writeProgrammes(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -109,9 +145,7 @@ export default function GameScreens() {
       .then((data) => {
         if (active) setMeta(data);
       })
-      .catch(() => {
-        // Fallback silently; server cold-start banner handles waking state.
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -120,6 +154,14 @@ export default function GameScreens() {
   const handleChangeRegion = useCallback((nextRegion) => {
     setRegion(nextRegion);
     writeRegion(nextRegion);
+  }, []);
+
+  const handleChangeFormat = useCallback((nextFormat) => {
+    setFormat(nextFormat);
+    setFilters((prev) => ({
+      ...prev,
+      totalRounds: nextFormat === 'deep' ? 10 : nextFormat === 'quick' ? 6 : prev.totalRounds,
+    }));
   }, []);
 
   // Live pool preview count as filters or seen list change (debounced 120ms).
@@ -171,22 +213,169 @@ export default function GameScreens() {
     });
   }, []);
 
+  const handleAddDiaryMovie = useCallback((movie, rating = 'liked') => {
+    if (!movie?.id) return;
+    setDiary((prev) => {
+      const existing = prev.find((d) => d.id === movie.id);
+      const entry = {
+        id: movie.id,
+        title: movie.title,
+        year: movie.year ?? null,
+        runtime: movie.runtime ?? null,
+        posterUrl: movie.posterUrl ?? null,
+        rating: existing ? existing.rating : rating,
+        watchedAt: existing?.watchedAt || new Date().toISOString(),
+      };
+      const next = [entry, ...prev.filter((d) => d.id !== movie.id)];
+      writeDiary(next);
+      return next;
+    });
+    setSeenIds((prev) => {
+      const next = [...new Set([...prev, movie.id])];
+      writeSeenIds(next);
+      return next;
+    });
+  }, []);
+
+  const handleRateDiaryEntry = useCallback((movieId, rating) => {
+    setDiary((prev) => {
+      const next = prev.map((d) => (d.id === movieId ? { ...d, rating } : d));
+      writeDiary(next);
+      return next;
+    });
+  }, []);
+
+  const handleRemoveDiaryEntry = useCallback((movieId) => {
+    setDiary((prev) => {
+      const next = prev.filter((d) => d.id !== movieId);
+      writeDiary(next);
+      return next;
+    });
+    setSeenIds((prev) => {
+      const next = prev.filter((id) => id !== movieId);
+      writeSeenIds(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleDiaryPrior = useCallback((enabled) => {
+    setUseDiaryPrior(enabled);
+    writeUseDiaryPrior(enabled);
+  }, []);
+
   const handleClearSeen = useCallback(() => {
     setSeenIds([]);
     writeSeenIds([]);
+    setDiary([]);
+    writeDiary([]);
   }, []);
+
+  const handleClearProgrammes = useCallback(() => {
+    setProgrammes([]);
+    writeProgrammes([]);
+  }, []);
+
+  const handleExportBackup = useCallback(() => {
+    const payload = {
+      app: 'movie-match',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      savedMovies,
+      seenIds,
+      diary,
+      programmes,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'movie-match-screening-room.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [savedMovies, seenIds, diary, programmes]);
+
+  const handleImportBackup = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    if (Array.isArray(data.savedMovies)) {
+      setSavedMovies(data.savedMovies);
+      writeSavedMovies(data.savedMovies);
+    }
+    if (Array.isArray(data.seenIds)) {
+      const ids = data.seenIds.map(Number).filter(Number.isFinite);
+      setSeenIds(ids);
+      writeSeenIds(ids);
+    }
+    if (Array.isArray(data.diary)) {
+      setDiary(data.diary);
+      writeDiary(data.diary);
+    }
+    if (Array.isArray(data.programmes)) {
+      setProgrammes(data.programmes);
+      writeProgrammes(data.programmes);
+    }
+  }, []);
+
+  const triggerRevealIfNeeded = useCallback(
+    (res) => {
+      if (res?.done && !reduced) {
+        setRevealing(true);
+        setTimeout(() => setRevealing(false), 780);
+      }
+      if (res?.done && res.recommendations?.length > 0 && !archivedSessionsRef.current.has(res.sessionId)) {
+        archivedSessionsRef.current.add(res.sessionId);
+        archiveProgramme({
+          id: res.sessionId || `solo-${Date.now()}`,
+          date: new Date().toISOString(),
+          mode: 'solo',
+          rounds: res.totalRounds,
+          picks: res.recommendations.slice(0, 3).map((r) => ({
+            id: r.movie.id,
+            title: r.movie.title,
+            year: r.movie.year,
+            posterUrl: r.movie.posterUrl,
+            matchPct: r.matchPct,
+          })),
+          fingerprint: res.tasteSignal?.fingerprint ?? null,
+        });
+      }
+    },
+    [reduced, archiveProgramme]
+  );
 
   const handleStartSolo = useCallback(async () => {
     setSoloBusy(true);
     setSoloError(null);
     try {
+      const targetRounds = format === 'deep' ? 10 : filters.totalRounds || 6;
       const res = await startSoloCalibration({
         filters,
         moodPreset: filters.moodPreset,
-        totalRounds: filters.totalRounds || 6,
+        totalRounds: targetRounds,
+        seenIds,
+        seedMovieId: seedMovie?.id ?? null,
+        likedHistoryIds,
+      });
+      setBracket(null);
+      setSolo(res);
+      if (res.done) triggerRevealIfNeeded(res);
+    } catch (err) {
+      setSoloError(err.code || err.message || 'bad_request');
+    } finally {
+      setSoloBusy(false);
+    }
+  }, [filters, format, seenIds, seedMovie, likedHistoryIds, triggerRevealIfNeeded]);
+
+  const handleStartBracket = useCallback(async () => {
+    setSoloBusy(true);
+    setSoloError(null);
+    try {
+      const res = await startBracket({
+        filters,
+        moodPreset: filters.moodPreset,
         seenIds,
       });
-      setSolo(res);
+      setSolo(null);
+      setBracket(res);
     } catch (err) {
       setSoloError(err.code || err.message || 'bad_request');
     } finally {
@@ -205,6 +394,7 @@ export default function GameScreens() {
           totalRounds: filters.totalRounds || 6,
           seenIds: [],
         });
+        setBracket(null);
         setSolo(res);
       } catch (err) {
         setSoloError(err.code || err.message || 'bad_request');
@@ -214,6 +404,24 @@ export default function GameScreens() {
     },
     [filters.totalRounds]
   );
+
+  const handleStartSavedBracket = useCallback(async (savedMovieIds) => {
+    setSoloBusy(true);
+    setSoloError(null);
+    try {
+      const res = await startBracket({
+        filters: { ...DEFAULT_FILTERS, watchlistIds: savedMovieIds },
+        moodPreset: null,
+        seenIds: [],
+      });
+      setSolo(null);
+      setBracket({ ...res, customWatchlistIds: savedMovieIds });
+    } catch (err) {
+      setSoloError(err.code || err.message || 'bad_request');
+    } finally {
+      setSoloBusy(false);
+    }
+  }, []);
 
   const handleSoloVote = useCallback(
     async ({ winnerId, loserId, neither }) => {
@@ -228,13 +436,14 @@ export default function GameScreens() {
           neither,
         });
         setSolo(res);
+        if (res.done) triggerRevealIfNeeded(res);
       } catch (err) {
         setSoloError(err.code || err.message || 'bad_request');
       } finally {
         setSoloBusy(false);
       }
     },
-    [solo, soloBusy]
+    [solo, soloBusy, triggerRevealIfNeeded]
   );
 
   const handleSoloUndo = useCallback(async () => {
@@ -250,6 +459,53 @@ export default function GameScreens() {
       setSoloBusy(false);
     }
   }, [solo, soloBusy]);
+
+  const handleSoloSteer = useCallback(
+    async (axisId, direction) => {
+      if (!solo?.sessionId || steeringBusy) return;
+      setSteeringBusy(true);
+      setSoloError(null);
+      try {
+        const res = await steerSoloVector({ sessionId: solo.sessionId, axisId, direction });
+        setSolo((prev) =>
+          prev
+            ? {
+                ...prev,
+                recommendations: res.recommendations,
+                tasteSignal: res.tasteSignal,
+                steerHistory: res.steerHistory,
+                pivotTitle: null,
+              }
+            : prev
+        );
+      } catch (err) {
+        setSoloError(err.code || err.message || 'bad_request');
+      } finally {
+        setSteeringBusy(false);
+      }
+    },
+    [solo, steeringBusy]
+  );
+
+  const handleSoloExtend = useCallback(async () => {
+    if (!solo?.sessionId || extendingBusy) return;
+    setExtendingBusy(true);
+    setSoloError(null);
+    try {
+      const res = await extendSoloSession({ sessionId: solo.sessionId, extraRounds: 3 });
+      archivedSessionsRef.current.delete(solo.sessionId);
+      setSolo(res);
+    } catch (err) {
+      setSoloError(err.code || err.message || 'bad_request');
+    } finally {
+      setExtendingBusy(false);
+    }
+  }, [solo, extendingBusy]);
+
+  const handleFetchDoubleFeature = useCallback(
+    (movieId) => fetchDoubleFeature({ movieId, filters, seenIds }),
+    [filters, seenIds]
+  );
 
   const handleSoloMoreLikeThis = useCallback(
     async (movie) => {
@@ -276,15 +532,19 @@ export default function GameScreens() {
   );
 
   const handleSoloAction = useCallback(
-    async (action, movieId) => {
+    async (action, movieId, movieObj = null) => {
       if (!solo?.sessionId) return;
       setSoloActionBusyId(movieId);
       if (action === 'mark_seen') {
-        setSeenIds((prev) => {
-          const next = [...new Set([...prev, movieId])];
-          writeSeenIds(next);
-          return next;
-        });
+        if (movieObj) {
+          handleAddDiaryMovie(movieObj, 'liked');
+        } else {
+          setSeenIds((prev) => {
+            const next = [...new Set([...prev, movieId])];
+            writeSeenIds(next);
+            return next;
+          });
+        }
       }
       try {
         const res = await submitSoloAction({ sessionId: solo.sessionId, action, movieId });
@@ -295,7 +555,26 @@ export default function GameScreens() {
         setSoloActionBusyId(null);
       }
     },
-    [solo]
+    [solo, handleAddDiaryMovie]
+  );
+
+  const handleBracketComplete = useCallback(
+    ({ champion, runnerUps }) => {
+      if (!champion) return;
+      archiveProgramme({
+        id: `bracket-${champion.id}-${Date.now()}`,
+        date: new Date().toISOString(),
+        mode: 'bracket',
+        picks: [champion, ...(runnerUps || [])].slice(0, 3).map((m) => ({
+          id: m.id,
+          title: m.title,
+          year: m.year,
+          posterUrl: m.posterUrl,
+        })),
+        fingerprint: null,
+      });
+    },
+    [archiveProgramme]
   );
 
   const handleRoomVote = useCallback(
@@ -363,6 +642,37 @@ export default function GameScreens() {
     return <div className="min-h-dvh ambient-bg" aria-busy="true" />;
   }
 
+  // --- Cinema Showdown 8-Film Bracket ---
+  if (bracket?.films?.length >= 4) {
+    return (
+      <BracketMode
+        films={bracket.films}
+        poolSize={bracket.poolSize}
+        region={region}
+        savedIds={savedIds}
+        onToggleSave={handleToggleSave}
+        onFetchDoubleFeature={handleFetchDoubleFeature}
+        onComplete={handleBracketComplete}
+        onRestart={() => {
+          if (bracket.customWatchlistIds) {
+            handleStartSavedBracket(bracket.customWatchlistIds);
+          } else {
+            handleStartBracket();
+          }
+        }}
+        onLeave={() => {
+          setBracket(null);
+          setSoloError(null);
+        }}
+      />
+    );
+  }
+
+  // --- Brief Theatrical Projector Reveal Transition ---
+  if (revealing && solo?.done) {
+    return <ProjectorReveal fingerprint={solo.tasteSignal?.fingerprint ?? null} />;
+  }
+
   // --- Solo Calibration Round ---
   if (solo && !solo.done) {
     return (
@@ -393,10 +703,11 @@ export default function GameScreens() {
         (solo.recommendations || []).flatMap((r) => r.whyItWon?.matchingTags || [])
       ),
     ].slice(0, 5);
+    const canExtend = (solo.totalRounds || 6) < 15 && !solo.pivotTitle;
 
     return (
       <div className="min-h-dvh ambient-bg flex flex-col">
-        <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
+        <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
           <button
             type="button"
             onClick={() => {
@@ -412,10 +723,13 @@ export default function GameScreens() {
           <ThemeToggle />
         </header>
 
-        <main className="flex-1 flex justify-center px-4 pb-12 pt-6 sm:pt-10">
+        <main className="relative z-10 flex-1 flex justify-center px-4 pb-12 pt-6 sm:pt-10">
           <div className="w-full max-w-4xl space-y-8">
             <div className="text-center">
-              <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-tungsten">
+                {solo.pivotTitle ? 'Semantic Neighbor Pivot' : 'Tonight’s Programme'}
+              </p>
+              <h1 className="mt-1 font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
                 {solo.pivotTitle ? `More like ${solo.pivotTitle}` : 'Tonight’s top picks'}
               </h1>
               <p className={`mt-2 text-sm ${mutedText}`}>
@@ -446,7 +760,15 @@ export default function GameScreens() {
               busyMovieId={soloActionBusyId}
               region={region}
               voteHistory={solo.tasteSignal?.voteHistory ?? []}
-              onMarkSeen={(id) => handleSoloAction('mark_seen', id)}
+              fingerprint={solo.tasteSignal?.fingerprint ?? null}
+              steerHistory={solo.steerHistory ?? []}
+              steeringBusy={steeringBusy}
+              extendingBusy={extendingBusy}
+              canExtend={canExtend}
+              onSteer={handleSoloSteer}
+              onExtend={handleSoloExtend}
+              onFetchDoubleFeature={handleFetchDoubleFeature}
+              onMarkSeen={(id, movieObj) => handleSoloAction('mark_seen', id, movieObj)}
               onReroll={(id) => handleSoloAction('not_tonight', id)}
               onToggleSave={handleToggleSave}
               onMoreLikeThis={handleSoloMoreLikeThis}
@@ -478,7 +800,7 @@ export default function GameScreens() {
           </div>
         </main>
 
-        <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
+        <footer className="relative z-10 px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
           Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
         </footer>
       </div>
@@ -497,13 +819,29 @@ export default function GameScreens() {
       livePoolSize={livePoolSize}
       region={region}
       onChangeRegion={handleChangeRegion}
+      format={format}
+      onChangeFormat={handleChangeFormat}
+      seedMovie={seedMovie}
+      onSelectSeedMovie={setSeedMovie}
       initialMultiOpen={openMultiOnHome}
       onStartSolo={handleStartSolo}
+      onStartBracket={handleStartBracket}
       onStartSavedList={handleStartSavedList}
+      onStartSavedBracket={handleStartSavedBracket}
       soloStarting={soloBusy}
       soloError={soloError}
       savedMovies={savedMovies}
       onRemoveSaved={handleRemoveSaved}
+      diary={diary}
+      useDiaryPrior={useDiaryPrior}
+      onToggleDiaryPrior={handleToggleDiaryPrior}
+      onRateDiaryEntry={handleRateDiaryEntry}
+      onRemoveDiaryEntry={handleRemoveDiaryEntry}
+      onAddDiaryMovie={handleAddDiaryMovie}
+      programmes={programmes}
+      onClearProgrammes={handleClearProgrammes}
+      onExportBackup={handleExportBackup}
+      onImportBackup={handleImportBackup}
       seenCount={seenIds.length}
       onClearSeen={handleClearSeen}
     />

@@ -9,13 +9,29 @@ import {
   Copy,
   ExternalLink,
   EyeOff,
+  Film,
   Loader2,
   Play,
+  Plus,
   RefreshCw,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { fetchMovieTrailer, fetchMovieWatchLink } from '../api/soloApi';
-import { secondaryButton, quietButton, tagChip, mutedText } from './ui';
+import TasteFingerprint from './TasteFingerprint';
+import DoubleFeatureModal from './DoubleFeatureModal';
+import { secondaryButton, quietButton, tagChip, tungstenChip, mutedText } from './ui';
+
+const STEER_CONTROLS = [
+  { axisId: 'tone', direction: 1, label: 'Darker' },
+  { axisId: 'tone', direction: -1, label: 'Lighter' },
+  { axisId: 'pace', direction: 1, label: 'Faster' },
+  { axisId: 'pace', direction: -1, label: 'Slower' },
+  { axisId: 'reality', direction: 1, label: 'Weirder' },
+  { axisId: 'reality', direction: -1, label: 'Grounded' },
+  { axisId: 'era', direction: -1, label: 'Older' },
+  { axisId: 'era', direction: 1, label: 'Newer' },
+];
 
 const CONSENSUS_MODE_OPTIONS = [
   { id: 'nash', label: 'Balanced', hint: 'Nash Social Welfare — penalizes polarizing picks' },
@@ -284,6 +300,7 @@ function ActionRow({
   onMarkSeen,
   onReroll,
   onMoreLikeThis,
+  onDoubleFeature,
   compact = false,
 }) {
   const pad = compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2';
@@ -335,7 +352,7 @@ function ActionRow({
         <button
           type="button"
           disabled={isBusy}
-          onClick={() => onMarkSeen(movie.id)}
+          onClick={() => onMarkSeen(movie.id, movie)}
           className={`${quietButton} ${pad} text-xs cursor-pointer`}
         >
           <EyeOff size={13} aria-hidden="true" />
@@ -366,6 +383,18 @@ function ActionRow({
           More like this
         </button>
       )}
+
+      {onDoubleFeature && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onDoubleFeature(movie)}
+          className={`${quietButton} ${pad} text-xs text-tungsten cursor-pointer`}
+        >
+          <Film size={13} aria-hidden="true" />
+          Double feature
+        </button>
+      )}
     </div>
   );
 }
@@ -376,6 +405,14 @@ export default function MatchBreakdown({
   busyMovieId = null,
   region = 'US',
   voteHistory = [],
+  fingerprint = null,
+  steerHistory = [],
+  steeringBusy = false,
+  extendingBusy = false,
+  canExtend = false,
+  onSteer = null,
+  onExtend = null,
+  onFetchDoubleFeature = null,
   onMarkSeen,
   onReroll,
   onToggleSave,
@@ -393,7 +430,19 @@ export default function MatchBreakdown({
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [detailMovie, setDetailMovie] = useState(null);
   const [recapOpen, setRecapOpen] = useState(false);
+  const [dfState, setDfState] = useState(null); // { open, loading, pairing, error }
   const reduced = useReducedMotion();
+
+  async function handleOpenDoubleFeature(movie) {
+    if (!onFetchDoubleFeature) return;
+    setDfState({ open: true, loading: true, pairing: null, error: null });
+    try {
+      const pairing = await onFetchDoubleFeature(movie.id);
+      setDfState({ open: true, loading: false, pairing, error: null });
+    } catch (err) {
+      setDfState({ open: true, loading: false, pairing: null, error: err.message });
+    }
+  }
 
   async function handleToggleTrailer(movieId) {
     if (openTrailerId === movieId) {
@@ -507,6 +556,43 @@ export default function MatchBreakdown({
           </div>
         )}
 
+        {/* Live Semantic Vector Steering Bar (Solo Mode) */}
+        {!isMultiplayer && onSteer && (
+          <div className="programme-card rounded-2xl p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal size={14} className="text-tungsten" aria-hidden="true" />
+                <p className="text-xs font-medium uppercase tracking-[0.12em] text-stone-700 dark:text-stone-300">
+                  Steer tonight&apos;s taste vector live
+                </p>
+              </div>
+              {steerHistory.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {steerHistory.slice(-4).map((s, i) => (
+                    <span key={`${s.axisId}-${i}`} className={tungstenChip}>
+                      +{s.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {STEER_CONTROLS.map((ctrl) => (
+                <button
+                  key={`${ctrl.axisId}-${ctrl.direction}`}
+                  type="button"
+                  disabled={steeringBusy}
+                  onClick={() => onSteer(ctrl.axisId, ctrl.direction)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E5DFD4] bg-[#F6F2EA]/80 px-3 py-1 text-xs font-medium text-stone-800 hover:border-tungsten hover:text-tungsten active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-200"
+                >
+                  <Plus size={11} className="opacity-70" aria-hidden="true" />
+                  {ctrl.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* HERO #1 — Theatrical Feature Presentation Card */}
         <motion.article
           key={heroMovie.id}
@@ -516,7 +602,7 @@ export default function MatchBreakdown({
           animate={{ opacity: 1, y: 0 }}
           transition={layoutTransition}
           aria-label={`Top pick: ${heroMovie.title}`}
-          className="programme-card overflow-hidden rounded-3xl"
+          className="programme-card film-gate overflow-hidden rounded-3xl"
         >
           {/* Cinematic Backdrop Banner */}
           {heroMovie.backdropUrl && (
@@ -595,7 +681,7 @@ export default function MatchBreakdown({
                   </div>
 
                   {/* Match Medallion */}
-                  <div className="shrink-0 rounded-2xl bg-stone-900 px-3.5 py-2 text-center text-stone-50 dark:bg-stone-100 dark:text-stone-900">
+                  <div className="shrink-0 rounded-2xl bg-stone-900 px-3.5 py-2 text-center text-stone-50 dark:bg-[#E59A4D] dark:text-[#141210]">
                     <p className="font-serif text-3xl leading-none tabular-nums">{heroPct}%</p>
                     <p className="mt-0.5 text-[10px] uppercase tracking-[0.1em] opacity-80">
                       {isMultiplayer ? 'group fit' : 'match'}
@@ -672,6 +758,7 @@ export default function MatchBreakdown({
                   onMarkSeen={onMarkSeen}
                   onReroll={onReroll}
                   onMoreLikeThis={onMoreLikeThis}
+                  onDoubleFeature={onFetchDoubleFeature ? handleOpenDoubleFeature : null}
                 />
 
                 {openTrailerId === heroMovie.id && (
@@ -680,6 +767,41 @@ export default function MatchBreakdown({
               </div>
             </div>
           </div>
+
+          {/* Perforated Taste Fingerprint Ticket Stub + "+3 Rounds" Deepen CTA */}
+          {!isMultiplayer && (fingerprint?.length === 6 || (canExtend && onExtend)) && (
+            <div className="ticket-tear bg-[#FAF6EE]/75 dark:bg-[#141210]/90 px-5 sm:px-7 py-5 flex flex-col md:flex-row items-center justify-between gap-5">
+              {fingerprint?.length === 6 && (
+                <div className="flex flex-col sm:flex-row items-center gap-4">
+                  <TasteFingerprint axes={fingerprint} variant="full" />
+                  <div className="text-center sm:text-left max-w-xs space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
+                      Tonight&apos;s Taste Fingerprint
+                    </p>
+                    <p className={`text-xs leading-relaxed ${mutedText}`}>
+                      Projected from your 384-dimensional preference vector onto 6 cinema axes. Tap any steering chip above to nudge it live.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {canExtend && onExtend && (
+                <button
+                  type="button"
+                  disabled={extendingBusy}
+                  onClick={onExtend}
+                  className={`${secondaryButton} shrink-0 px-4 py-2.5 text-xs cursor-pointer`}
+                >
+                  {extendingBusy ? (
+                    <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  ) : (
+                    <Plus size={14} aria-hidden="true" />
+                  )}
+                  {extendingBusy ? 'Loading 3 rounds…' : 'Go 3 more rounds to sharpen'}
+                </button>
+              )}
+            </div>
+          )}
         </motion.article>
 
         {/* RUNNERS-UP #2 & #3 — Editorial 2-Column Programme Grid */}
@@ -808,6 +930,7 @@ export default function MatchBreakdown({
                         onMarkSeen={onMarkSeen}
                         onReroll={onReroll}
                         onMoreLikeThis={onMoreLikeThis}
+                        onDoubleFeature={onFetchDoubleFeature ? handleOpenDoubleFeature : null}
                         compact
                       />
 
@@ -882,6 +1005,19 @@ export default function MatchBreakdown({
               onOpenWatchLink={handleOpenWatchLink}
               onToggleSave={onToggleSave}
               onClose={() => setDetailMovie(null)}
+            />
+          )}
+        </AnimatePresence>
+        {/* Double-Feature Screening Ticket Modal */}
+        <AnimatePresence>
+          {dfState?.open && (
+            <DoubleFeatureModal
+              pairing={dfState.pairing}
+              loading={dfState.loading}
+              error={dfState.error}
+              savedIds={savedIds}
+              onToggleSave={onToggleSave}
+              onClose={() => setDfState(null)}
             />
           )}
         </AnimatePresence>

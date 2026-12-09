@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Upload,
   X,
@@ -7,10 +7,14 @@ import {
   Tv,
   Clock,
   ListChecks,
+  Search,
+  Sparkles,
+  Trophy,
+  Compass,
 } from 'lucide-react';
-import { parseWatchlist, SUPPORTED_REGIONS } from '../api/soloApi';
+import { parseWatchlist, searchCatalog, SUPPORTED_REGIONS } from '../api/soloApi';
 import MoodSelector from './MoodSelector';
-import { inputClass, secondaryButton, quietButton, mutedText } from './ui';
+import { inputClass, secondaryButton, quietButton, tungstenChip, mutedText } from './ui';
 
 const RUNTIME_OPTIONS = [
   { label: 'Any length', value: null },
@@ -19,7 +23,13 @@ const RUNTIME_OPTIONS = [
   { label: '≤ 150m', value: 150 },
 ];
 
-const ROUND_OPTIONS = [5, 6, 7];
+const ROUND_OPTIONS = [5, 6, 7, 10];
+
+const FORMAT_OPTIONS = [
+  { id: 'quick', label: 'Quick', hint: '6 rounds', icon: Sparkles },
+  { id: 'deep', label: 'Deep Dive', hint: '10 rounds', icon: Compass },
+  { id: 'bracket', label: 'Showdown', hint: '8-film bracket', icon: Trophy },
+];
 
 const DISCOVERY_OPTIONS = [
   { value: 'popular', label: 'Crowd-pleasers' },
@@ -60,6 +70,10 @@ export default function ContextBar({
   poolSize = null,
   region = 'US',
   onChangeRegion = null,
+  format = 'quick',
+  onChangeFormat = null,
+  seedMovie = null,
+  onSelectSeedMovie = null,
   compact = false,
   primaryAction = null, // optional right-aligned CTA rendered inside the unified bottom dock
 }) {
@@ -67,7 +81,40 @@ export default function ContextBar({
   const [watchlistText, setWatchlistText] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [seedQuery, setSeedQuery] = useState('');
+  const [seedResults, setSeedResults] = useState([]);
+  const [seedSearching, setSeedSearching] = useState(false);
+  const [seedFocused, setSeedFocused] = useState(false);
   const fileRef = useRef(null);
+
+  // Debounced instant catalog search (<2ms server-side) for "Start from a film you love".
+  useEffect(() => {
+    const q = seedQuery.trim();
+    if (!q || q.length < 2) {
+      setSeedResults([]);
+      setSeedSearching(false);
+      return undefined;
+    }
+    let active = true;
+    setSeedSearching(true);
+    const id = setTimeout(() => {
+      searchCatalog(q, 5)
+        .then((res) => {
+          if (active) setSeedResults(Array.isArray(res.results) ? res.results : []);
+        })
+        .catch(() => {
+          if (active) setSeedResults([]);
+        })
+        .finally(() => {
+          if (active) setSeedSearching(false);
+        });
+    }, 160);
+    return () => {
+      active = false;
+      clearTimeout(id);
+    };
+  }, [seedQuery]);
 
   const providers = meta?.providers ?? [];
   const decades = meta?.decades ?? ['2020s', '2010s', '2000s', '1990s', '1980s', 'Classic'];
@@ -84,7 +131,12 @@ export default function ContextBar({
     (filters.decades?.length || 0) +
     (filters.discovery && filters.discovery !== 'balanced' ? 1 : 0);
   const watchlistCount = filters.watchlistIds?.length || 0;
-  const hasAnyFilter = streamingCount > 0 || paceCount > 0 || watchlistCount > 0 || Boolean(filters.moodPreset);
+  const hasAnyFilter =
+    streamingCount > 0 ||
+    paceCount > 0 ||
+    watchlistCount > 0 ||
+    Boolean(filters.moodPreset) ||
+    Boolean(seedMovie);
 
   const toggleTab = (tabId) => setOpenTab((prev) => (prev === tabId ? null : tabId));
 
@@ -147,8 +199,25 @@ export default function ContextBar({
     onChangeFilters({ ...filters, watchlistIds: [] });
   }
 
+  function handleFileDrop(event) {
+    event.preventDefault();
+    setDragOver(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || '');
+      setWatchlistText(content.slice(0, 60_000));
+      handleParseText(content);
+    };
+    reader.readAsText(file);
+  }
+
   function resetAllFilters() {
     clearWatchlist();
+    onSelectSeedMovie?.(null);
+    setSeedQuery('');
+    setSeedResults([]);
     onChangeFilters({
       providers: [],
       includeFree: false,
@@ -159,7 +228,7 @@ export default function ContextBar({
       moodPreset: null,
       localMode: 'off',
       discovery: 'balanced',
-      totalRounds: filters.totalRounds || 6,
+      totalRounds: format === 'deep' ? 10 : 6,
     });
   }
 
@@ -178,6 +247,151 @@ export default function ContextBar({
         onSelectMood={setMood}
         compact={compact}
       />
+
+      {/* Band 1.5: Discovery Format + Optional "Start from a film you love" Seed Search */}
+      {!compact && (onChangeFormat || onSelectSeedMovie) && (
+        <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 md:flex-row md:items-center md:justify-between dark:border-[#2A2622]">
+          {onChangeFormat && (
+            <div
+              role="radiogroup"
+              aria-label="Discovery format"
+              className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EFEAE0]/90 p-1 dark:bg-[#141210] border border-[#E5DFD4] dark:border-[#2B2723]"
+            >
+              {FORMAT_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = format === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onChangeFormat(opt.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                      active
+                        ? 'bg-stone-900 text-stone-50 shadow-xs dark:bg-[#E59A4D] dark:text-[#141210]'
+                        : 'text-stone-700 hover:text-stone-950 dark:text-stone-300 dark:hover:text-stone-100'
+                    }`}
+                  >
+                    <Icon size={13} aria-hidden="true" />
+                    <span>{opt.label}</span>
+                    <span className={`hidden sm:inline text-[10px] ${active ? 'opacity-80' : 'opacity-65'}`}>
+                      · {opt.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {onSelectSeedMovie && format !== 'bracket' && (
+            <div className="relative flex-1 md:max-w-xs">
+              {seedMovie ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-tungsten bg-tungsten-soft px-3 py-1.5 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {seedMovie.posterUrl && (
+                      <img
+                        src={seedMovie.posterUrl}
+                        alt=""
+                        className="h-6 w-4 shrink-0 rounded-xs object-cover"
+                      />
+                    )}
+                    <span className="truncate font-medium text-stone-900 dark:text-stone-100">
+                      Seed: {seedMovie.title}
+                      {seedMovie.year ? ` (${seedMovie.year})` : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSeedMovie(null);
+                      setSeedQuery('');
+                      setSeedResults([]);
+                    }}
+                    aria-label="Clear seed film"
+                    className="shrink-0 rounded-full p-0.5 text-tungsten hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search
+                    size={14}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-500"
+                  />
+                  <input
+                    type="text"
+                    value={seedQuery}
+                    onChange={(e) => setSeedQuery(e.target.value)}
+                    onFocus={() => setSeedFocused(true)}
+                    onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
+                    placeholder="Start from a film you love…"
+                    aria-label="Start from a film you love"
+                    className="w-full rounded-xl border border-[#DFD8CA] bg-[#FBF9F5] pl-8 pr-7 py-2 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B86426] dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
+                  />
+                  {seedSearching && (
+                    <Loader2
+                      size={13}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-stone-400 motion-reduce:animate-none"
+                    />
+                  )}
+                  {seedFocused && seedResults.length > 0 && (
+                    <ul
+                      role="listbox"
+                      aria-label="Matching films"
+                      className="programme-card absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl py-1 shadow-xl"
+                    >
+                      {seedResults.map((m) => (
+                        <li key={m.id}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              onSelectSeedMovie(m);
+                              setSeedQuery('');
+                              setSeedResults([]);
+                              setSeedFocused(false);
+                            }}
+                            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[#EFEAE0] dark:hover:bg-[#25221E] cursor-pointer"
+                          >
+                            {m.posterUrl ? (
+                              <img
+                                src={m.posterUrl}
+                                alt=""
+                                className="h-8 w-5.5 shrink-0 rounded-xs object-cover bg-stone-200 dark:bg-stone-800"
+                              />
+                            ) : (
+                              <span className="h-8 w-5.5 shrink-0 rounded-xs bg-stone-200 dark:bg-stone-800" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium text-stone-900 dark:text-stone-100">
+                                {m.title}
+                              </p>
+                              <p className={`truncate text-[11px] ${mutedText}`}>
+                                {m.year ?? '—'}
+                                {m.directors?.[0] ? ` · ${m.directors[0]}` : ''}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {format === 'bracket' && (
+            <span className={tungstenChip}>
+              <Trophy size={11} aria-hidden="true" />
+              8 diverse films · QF → SF → Final
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Band 2: Unified Inline Filter Triggers + Pool Count + Primary CTA Dock */}
       <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#2A2622]">
@@ -480,13 +694,25 @@ export default function ContextBar({
                 />
               </div>
 
-              <textarea
-                rows={compact ? 2 : 3}
-                value={watchlistText}
-                onChange={(e) => setWatchlistText(e.target.value)}
-                placeholder={'Paste titles (one per line) or upload Letterboxd watchlist.csv…\ne.g. Parasite (2019)\nIn the Mood for Love'}
-                className={`${inputClass} text-sm resize-y`}
-              />
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={handleFileDrop}
+                className={`rounded-xl transition-colors ${
+                  dragOver ? 'ring-2 ring-[#B86426] dark:ring-[#E59A4D] bg-tungsten-soft' : ''
+                }`}
+              >
+                <textarea
+                  rows={compact ? 2 : 3}
+                  value={watchlistText}
+                  onChange={(e) => setWatchlistText(e.target.value)}
+                  placeholder={'Drag & drop Letterboxd watchlist.csv here, or paste titles (one per line)…\ne.g. Parasite (2019)\nIn the Mood for Love'}
+                  className={`${inputClass} text-sm resize-y`}
+                />
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className={`text-xs ${mutedText}`}>

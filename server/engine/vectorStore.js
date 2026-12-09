@@ -7,6 +7,7 @@ import path from 'path';
 import { loadCatalogArtifacts, EMBEDDING_DIM } from '../content/catalog.js';
 import { createStarterCatalog } from '../content/starterCatalog.js';
 import { KNOWN_PROVIDERS, posterUrl, backdropUrl } from '../content/tmdbClient.js';
+import { buildSemanticAxes } from './axes.js';
 
 export const MOOD_PRESETS = [
   {
@@ -475,7 +476,31 @@ export function createVectorStore({
     }));
   }
 
-  return {
+  // Fast fuzzy prefix/substring catalog search (<2ms) for "Seed from a film you love".
+  function searchCatalog(rawQuery, limit = 6) {
+    const q = normalizeTitleKey(rawQuery);
+    if (!q || q.length < 2) return [];
+    const scored = [];
+    for (let i = 0; i < count; i++) {
+      const m = movies[i];
+      const normTitle = normalizeTitleKey(m.title);
+      let matchScore = 0;
+      if (normTitle === q) matchScore = 10;
+      else if (normTitle.startsWith(q)) matchScore = 6;
+      else if (normTitle.includes(q)) matchScore = 3;
+      else {
+        const dirMatch = (m.directors || []).some((d) => normalizeTitleKey(d).includes(q));
+        if (dirMatch) matchScore = 2;
+      }
+      if (matchScore > 0) {
+        scored.push({ idx: i, score: matchScore + fameScores[i] * 2 });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit).map(({ idx }) => toPublicMovie(movies[idx]));
+  }
+
+  const storeObj = {
     movies,
     vectors,
     dim,
@@ -493,11 +518,16 @@ export function createVectorStore({
     scoreCandidates,
     cosineBetweenIndices: (idxA, idxB) => dotPairFlat(vectors, idxA * dim, idxB * dim, dim),
     resolveTitle,
+    searchCatalog,
     getMoodVector,
     getMoodShowcaseMovies,
     getSupportedProviders,
     titleToIndices,
+    axes: [],
   };
+
+  storeObj.axes = buildSemanticAxes(storeObj);
+  return storeObj;
 }
 
 async function downloadToFile(url, destFile, fetchImpl = fetch) {

@@ -6,10 +6,11 @@
 // selection and explainable feature/vote attribution.
 
 import { dotPairFlat, l2Normalize, sharesFranchise, toPublicMovie } from './vectorStore.js';
+import { projectTasteFingerprint } from './axes.js';
 
 export const DEFAULT_TOTAL_ROUNDS = 6;
 export const MIN_ROUNDS = 5;
-export const MAX_ROUNDS = 7;
+export const MAX_ROUNDS = 10;
 
 export const DISCOVERY_MODES = Object.freeze({
   POPULAR: 'popular',
@@ -96,11 +97,17 @@ export function expectedInfoGainBALD(margin, varianceDelta) {
 }
 
 // Initializes u at the centroid of the filtered candidate pool, optionally
-// steered by a mood preset vector.
+// steered by a mood preset, a loved seed film, or past diary favorites.
 export function initPreferenceVector(
   store,
   candidateIndices,
-  { moodPreset = null, priorNorm = DEFAULT_HYPERPARAMS.priorNorm, moodPriorNorm = DEFAULT_HYPERPARAMS.moodPriorNorm } = {}
+  {
+    moodPreset = null,
+    seedMovieId = null,
+    likedHistoryIds = [],
+    priorNorm = DEFAULT_HYPERPARAMS.priorNorm,
+    moodPriorNorm = DEFAULT_HYPERPARAMS.moodPriorNorm,
+  } = {}
 ) {
   const { vectors, dim } = store;
   const u = new Float32Array(dim);
@@ -113,13 +120,45 @@ export function initPreferenceVector(
     l2Normalize(u);
   }
 
+  const seedVec = seedMovieId != null ? store.getVectorById(seedMovieId) : null;
   const moodVec = moodPreset ? store.getMoodVector(moodPreset) : null;
-  if (moodVec) {
+
+  // Optional gentle personal prior from films the user loved in their Screening Room diary.
+  let diaryVec = null;
+  if (Array.isArray(likedHistoryIds) && likedHistoryIds.length > 0) {
+    const tmp = new Float32Array(dim);
+    let hits = 0;
+    for (const id of likedHistoryIds.slice(0, 12)) {
+      const v = store.getVectorById(id);
+      if (v) {
+        for (let d = 0; d < dim; d++) tmp[d] += v[d];
+        hits++;
+      }
+    }
+    if (hits > 0) {
+      l2Normalize(tmp);
+      diaryVec = tmp;
+    }
+  }
+
+  if (seedVec) {
     for (let d = 0; d < dim; d++) {
-      u[d] = 0.8 * moodVec[d] + 0.2 * u[d];
+      u[d] = 0.82 * seedVec[d] + (moodVec ? 0.12 * moodVec[d] : 0) + 0.06 * u[d];
+    }
+    l2Normalize(u);
+    for (let d = 0; d < dim; d++) u[d] *= 0.85;
+  } else if (moodVec) {
+    for (let d = 0; d < dim; d++) {
+      u[d] = 0.78 * moodVec[d] + (diaryVec ? 0.1 * diaryVec[d] : 0) + 0.12 * u[d];
     }
     l2Normalize(u);
     for (let d = 0; d < dim; d++) u[d] *= moodPriorNorm;
+  } else if (diaryVec) {
+    for (let d = 0; d < dim; d++) {
+      u[d] = 0.65 * diaryVec[d] + 0.35 * u[d];
+    }
+    l2Normalize(u);
+    for (let d = 0; d < dim; d++) u[d] *= priorNorm * 1.4;
   } else {
     for (let d = 0; d < dim; d++) u[d] *= priorNorm;
   }
@@ -176,6 +215,8 @@ export function createCalibrationSession(
   {
     filter = {},
     moodPreset = null,
+    seedMovieId = null,
+    likedHistoryIds = [],
     totalRounds = DEFAULT_TOTAL_ROUNDS,
     seenIds = [],
     rejectedIds = [],
@@ -183,31 +224,38 @@ export function createCalibrationSession(
     hyperparams = {},
   } = {}
 ) {
-  const params = { ...DEFAULT_HYPERPARAMS, ...hyperparams };
+  const clampedRounds = Math.min(
+    MAX_ROUNDS,
+    Math.max(MIN_ROUNDS, Math.floor(Number(totalRounds)) || DEFAULT_TOTAL_ROUNDS)
+  );
+  const params = {
+    ...DEFAULT_HYPERPARAMS,
+    coarseRounds: clampedRounds >= 9 ? 4 : DEFAULT_HYPERPARAMS.coarseRounds,
+    ...hyperparams,
+  };
   const effectiveFilter = {
     ...filter,
     internationalOnly: filter.internationalOnly || moodPreset === 'international',
   };
 
   const seenSet = new Set(seenIds.map(Number));
+  if (seedMovieId != null && Number.isFinite(Number(seedMovieId))) {
+    seenSet.add(Number(seedMovieId));
+  }
   const rejectedSet = new Set(rejectedIds.map(Number));
   const excluded = new Set([...seenSet, ...rejectedSet]);
 
   let candidateIndices = store.filterIndices(effectiveFilter, excluded);
   let relaxedFilter = false;
 
-  // If filters yield < 2 movies (e.g., ultra-niche combination), keep pool metadata honest
-  // and let caller decide; never silently violate a user's watchlist.
-  const clampedRounds = Math.min(
-    MAX_ROUNDS,
-    Math.max(MIN_ROUNDS, Math.floor(Number(totalRounds)) || DEFAULT_TOTAL_ROUNDS)
-  );
   // Adapt round count down gracefully for small watchlists (e.g. 6-movie backlog -> 3-5 rounds).
   const maxFeasibleRounds = Math.max(1, Math.floor(candidateIndices.length / 2));
   const rounds = Math.min(clampedRounds, maxFeasibleRounds);
 
   const u0 = initPreferenceVector(store, candidateIndices, {
     moodPreset,
+    seedMovieId,
+    likedHistoryIds,
     priorNorm: params.priorNorm,
     moodPriorNorm: params.moodPriorNorm,
   });
@@ -215,6 +263,7 @@ export function createCalibrationSession(
   const session = {
     filter: effectiveFilter,
     moodPreset,
+    seedMovieId: seedMovieId != null ? Number(seedMovieId) : null,
     relaxedFilter,
     totalRounds: rounds,
     round: 1,
@@ -222,6 +271,7 @@ export function createCalibrationSession(
     u0,
     u: new Float32Array(u0),
     votes: [], // { round, filmAId, filmBId, winnerId, loserId, neither }
+    steerHistory: [], // { axisId, label }
     seenIds: seenSet,
     rejectedIds: rejectedSet,
     shownIds: new Set(),
@@ -254,6 +304,7 @@ export function selectNextPair(store, session) {
   const isEligible = (idx, allowShown = false) => {
     const id = movies[idx].id;
     if (seenIds.has(id) || rejectedIds.has(id)) return false;
+    if (session.seedMovieId && id === session.seedMovieId) return false;
     if (!allowShown && shownIds.has(id)) return false;
     return true;
   };
@@ -633,12 +684,14 @@ export function recommendTopK(store, session, k = 3) {
   let eligible = candidateIndices.filter((idx) => {
     const id = movies[idx].id;
     if (seenIds.has(id) || rejectedIds.has(id) || loserIds.has(id)) return false;
+    if (session.seedMovieId && id === session.seedMovieId) return false;
     if (excludeShown && session.shownIds.has(id)) return false;
     return true;
   });
   if (eligible.length < k) {
     eligible = candidateIndices.filter((idx) => {
       const id = movies[idx].id;
+      if (session.seedMovieId && id === session.seedMovieId) return false;
       return !seenIds.has(id) && !rejectedIds.has(id) && !loserIds.has(id);
     });
   }
@@ -738,10 +791,13 @@ export function computeTasteSignal(store, session) {
     };
   });
 
-  if (votesCount === 0 && !session.moodPreset) {
+  const fingerprint = projectTasteFingerprint(session.u, store.axes);
+
+  if (votesCount === 0 && !session.moodPreset && !session.seedMovieId) {
     return {
       tags: [],
       convergencePct: 0,
+      fingerprint,
       voteHistory,
     };
   }
@@ -749,7 +805,7 @@ export function computeTasteSignal(store, session) {
   const uUnit = l2Normalize(new Float32Array(session.u));
   const pool = session.candidateIndices || [];
   if (pool.length === 0) {
-    return { tags: [], convergencePct: Math.round(progress * 100), voteHistory };
+    return { tags: [], convergencePct: Math.round(progress * 100), fingerprint, voteHistory };
   }
 
   const scores = store.scoreCandidates(uUnit, pool);
@@ -791,7 +847,86 @@ export function computeTasteSignal(store, session) {
   return {
     tags: topTags,
     convergencePct,
+    fingerprint,
     voteHistory,
+  };
+}
+
+// Extends a completed calibration session by extraRounds (default 3) more
+// high-information Laplace-BALD rounds starting from the user's current vector.
+export function extendCalibrationSession(store, session, extraRounds = 3) {
+  const add = Math.min(5, Math.max(1, Math.floor(Number(extraRounds)) || 3));
+  session.totalRounds = Math.min(15, session.totalRounds + add);
+  session.done = false;
+  session.round = session.votes.length + 1;
+  session.currentPair = selectNextPair(store, session);
+  if (!session.currentPair) session.done = true;
+  return session;
+}
+
+// Selects 8 high-contrast, acclaimed, franchise-deduplicated films from the
+// filtered pool (or watchlist) for an 8-film Cinema Showdown elimination bracket.
+export function selectBracketFilms(
+  store,
+  { filter = {}, moodPreset = null, seenIds = [], size = 8, random = Math.random } = {}
+) {
+  const effectiveFilter = {
+    ...filter,
+    internationalOnly: filter.internationalOnly || moodPreset === 'international',
+  };
+  const seenSet = new Set(seenIds.map(Number));
+  const indices = store.filterIndices(effectiveFilter, seenSet);
+  if (indices.length < 4) return { films: [], poolSize: indices.length };
+
+  const targetSize = indices.length >= size ? size : 4;
+  const { movies, vectors, dim, fameScores } = store;
+
+  // Score by mood affinity (if chosen) + discovery-scaled acclaim + slight jitter.
+  const moodVec = moodPreset ? store.getMoodVector(moodPreset) : null;
+  const moodScores = moodVec ? store.scoreCandidates(moodVec, indices) : null;
+  const fameW = fameWeightForDiscovery(effectiveFilter.discovery);
+
+  const ranked = indices
+    .map((idx, i) => ({
+      idx,
+      score:
+        (moodScores ? moodScores[i] * 1.1 : 0) +
+        (0.4 + fameW) * fameScores[idx] +
+        random() * 0.22,
+    }))
+    .sort((a, b) => b.score - a.score);
+
+  // Greedy max-diversity selection from top slice so all 8 films feel distinct & exciting.
+  const topSlice = ranked.slice(0, Math.min(180, ranked.length));
+  const picked = [topSlice[0]];
+
+  while (picked.length < targetSize) {
+    let best = null;
+    let bestVal = -Infinity;
+    for (const cand of topSlice) {
+      if (picked.includes(cand)) continue;
+      const candTitle = movies[cand.idx].title;
+      if (picked.some((p) => sharesFranchise(movies[p.idx].title, candTitle)) && topSlice.length > targetSize + 6) {
+        continue;
+      }
+      let maxCos = -1;
+      for (const p of picked) {
+        const c = dotPairFlat(vectors, p.idx * dim, cand.idx * dim, dim);
+        if (c > maxCos) maxCos = c;
+      }
+      const val = cand.score + 0.55 * (1 - maxCos);
+      if (val > bestVal) {
+        bestVal = val;
+        best = cand;
+      }
+    }
+    if (!best) break;
+    picked.push(best);
+  }
+
+  return {
+    films: picked.map(({ idx }) => toPublicMovie(movies[idx])),
+    poolSize: indices.length,
   };
 }
 
