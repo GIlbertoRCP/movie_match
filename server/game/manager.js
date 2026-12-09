@@ -1,10 +1,24 @@
 // Room manager: the impure shell around the pure reducer in room.js.
-// It owns room storage, session tokens, phase timers and reconnect grace
-// periods, and calls `onRoomChange(code)` whenever a room's state changes.
+// Owns room storage, session tokens, reconnect grace periods, per-player
+// active-learning calibration sessions, and group consensus computation.
 
 import crypto from 'crypto';
-import { createRoom, reduce, toPublicState, clueImageAccess } from './room.js';
-import { DEFAULT_TIMINGS, ERRORS, LIMITS, PHASES, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from './constants.js';
+import { createRoom, reduce, sanitizeFilters, toPublicState } from './room.js';
+import {
+  DEFAULT_TIMINGS,
+  ERRORS,
+  PHASES,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
+} from './constants.js';
+import {
+  createCalibrationSession,
+  getPublicPair,
+  recordVote,
+  undoLastVote,
+} from '../engine/preference.js';
+import { computeConsensus } from '../engine/consensus.js';
+import { resolveWatchlist } from '../engine/watchlist.js';
 
 export class GameError extends Error {
   constructor(code) {
@@ -14,33 +28,27 @@ export class GameError extends Error {
 }
 
 export function normalizeRoomCode(value) {
-  return typeof value === 'string' ? value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, ROOM_CODE_LENGTH) : '';
+  return typeof value === 'string'
+    ? value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, ROOM_CODE_LENGTH)
+    : '';
 }
 
 export function createRoomManager({
-  questionSource,
+  store,
+  localMedia = null,
   timings = DEFAULT_TIMINGS,
   clock = () => Date.now(),
   random = Math.random,
   onRoomChange = () => {},
-  // Called with the question when a round's intro starts (used to pre-render clues).
-  onRoundStart = () => {},
+  onConsensus = () => {},
 } = {}) {
-  if (!questionSource) throw new Error('createRoomManager needs a questionSource');
+  if (!store) throw new Error('createRoomManager needs a vector store');
   const t = { ...DEFAULT_TIMINGS, ...timings };
 
-  // code -> { state, phaseTimer, graceTimers: Map<playerId, Timeout> }
+  // code -> { state, graceTimers: Map, playerSessions: Map<playerId, session>, candidateIndices: number[], consensus: object|null }
   const rooms = new Map();
-  // token -> { code, playerId }. Tokens are secrets; player ids are public.
+  // token -> { code, playerId }
   const sessions = new Map();
-  // clue token -> room code. Tokens are per round and unguessable.
-  const clueTokens = new Map();
-
-  function forgetClueTokens(code) {
-    for (const [token, owner] of clueTokens) {
-      if (owner === code) clueTokens.delete(token);
-    }
-  }
 
   function generateCode() {
     for (let attempt = 0; attempt < 1_000; attempt++) {
@@ -62,53 +70,79 @@ export function createRoomManager({
   function destroyRoom(code) {
     const room = rooms.get(code);
     if (!room) return;
-    clearTimeout(room.phaseTimer);
     room.graceTimers.forEach(clearTimeout);
     rooms.delete(code);
     for (const [token, session] of sessions) {
       if (session.code === code) sessions.delete(token);
     }
-    forgetClueTokens(code);
   }
 
-  function schedulePhaseTimer(code, room) {
-    clearTimeout(room.phaseTimer);
-    room.phaseTimer = null;
-    const deadline = room.state.phaseEndsAt;
-    if (deadline == null) return;
-    room.phaseTimer = setTimeout(() => {
-      const current = rooms.get(code);
-      // Ignore a timer whose phase already ended some other way.
-      if (current !== room || room.state.phaseEndsAt !== deadline) return;
-      // Node timers can fire a millisecond early; the deadline is what counts.
-      dispatch(code, { type: 'timer', now: Math.max(clock(), deadline) });
-    }, Math.max(0, deadline - clock()));
+  function recomputeConsensus(room) {
+    const { state, playerSessions, candidateIndices } = room;
+    const playersPayload = state.playerOrder
+      .map((id) => {
+        const p = state.players[id];
+        const sess = playerSessions.get(id);
+        if (!p || !sess) return null;
+        return {
+          id,
+          name: p.name,
+          u: sess.u,
+          votes: sess.votes,
+          seenIds: sess.seenIds,
+          rejectedIds: sess.rejectedIds,
+        };
+      })
+      .filter(Boolean);
+
+    const recommendations = computeConsensus(store, {
+      players: playersPayload,
+      candidateIndices,
+      excludedIds: new Set(state.excludedMovieIds),
+      mode: state.consensusMode,
+      k: 3,
+    });
+
+    const completedPlayers = state.playerOrder.filter((id) => state.players[id]?.finished).length;
+    room.consensus = {
+      mode: state.consensusMode,
+      recommendations,
+      completedPlayers,
+      totalPlayers: playersPayload.length,
+    };
+    return room.consensus;
   }
 
-  // Runs one event through the reducer and applies the side effects.
   function dispatch(code, event) {
     const room = rooms.get(code);
     if (!room) throw new GameError(ERRORS.ROOM_NOT_FOUND);
-    const { state, error, result } = reduce(room.state, event);
-    if (error) throw new GameError(error);
-    if (state === room.state) return result;
-
     const previous = room.state;
-    const previousDeadline = previous.phaseEndsAt;
+    const { state, error, result } = reduce(previous, event);
+    if (error) throw new GameError(error);
+    if (state === previous) return result;
+
     room.state = state;
     if (state.playerOrder.length === 0) {
       destroyRoom(code);
       return result;
     }
-    if (state.phaseEndsAt !== previousDeadline) schedulePhaseTimer(code, room);
-    if (state.phase === PHASES.ROUND_INTRO && (previous.phase !== PHASES.ROUND_INTRO || previous.roundIndex !== state.roundIndex)) {
-      try {
-        onRoundStart(state.rounds[state.roundIndex]);
-      } catch {
-        // Pre-rendering is best effort.
-      }
+
+    const consensusTrigger =
+      state.phase === PHASES.CONSENSUS &&
+      (previous.phase !== PHASES.CONSENSUS ||
+        previous.consensusMode !== state.consensusMode ||
+        previous.excludedMovieIds !== state.excludedMovieIds);
+
+    if (consensusTrigger) {
+      recomputeConsensus(room);
+    } else if (state.phase !== PHASES.CONSENSUS) {
+      room.consensus = null;
     }
+
     onRoomChange(code);
+    if (consensusTrigger) {
+      onConsensus(code, room.consensus);
+    }
     return result;
   }
 
@@ -124,16 +158,33 @@ export function createRoomManager({
     return { code, playerId, token: issueSession(code, playerId) };
   }
 
-  // Player left for good (explicit leave or grace period expired).
   function leave(code, playerId) {
     const room = rooms.get(code);
     if (!room?.state.players[playerId]) return;
     clearTimeout(room.graceTimers.get(playerId));
     room.graceTimers.delete(playerId);
+    room.playerSessions.delete(playerId);
     for (const [token, session] of sessions) {
       if (session.code === code && session.playerId === playerId) sessions.delete(token);
     }
     dispatch(code, { type: 'remove', playerId, now: clock() });
+  }
+
+  async function resolveFilter(rawFilter) {
+    const clean = sanitizeFilters(rawFilter);
+    const effective = {
+      ...clean,
+      internationalOnly: clean.moodPreset === 'international',
+    };
+    if (localMedia?.enabled && clean.localMode !== 'off') {
+      try {
+        const { ids } = await localMedia.getOwnedIds(store);
+        effective.localOwnedIds = ids;
+      } catch {
+        // Best-effort local media lookup.
+      }
+    }
+    return effective;
   }
 
   const sweeper = setInterval(() => {
@@ -145,13 +196,24 @@ export function createRoomManager({
   sweeper.unref?.();
 
   return {
-    createRoom(name) {
+    createRoom(name, filters = {}) {
       const code = generateCode();
-      rooms.set(code, { state: createRoom({ code, now: clock(), timings: t }), phaseTimer: null, graceTimers: new Map() });
+      const state = createRoom({ code, now: clock(), filters });
+      state.poolSize = store.filterIndices({
+        ...state.filters,
+        internationalOnly: state.filters.moodPreset === 'international',
+      }).length;
+      rooms.set(code, {
+        state,
+        graceTimers: new Map(),
+        playerSessions: new Map(),
+        candidateIndices: [],
+        consensus: null,
+      });
       try {
         return addPlayer(code, name);
       } catch (error) {
-        rooms.delete(code); // don't leave an empty room behind (e.g. invalid name)
+        rooms.delete(code);
         throw error;
       }
     },
@@ -160,10 +222,11 @@ export function createRoomManager({
       return addPlayer(getRoom(code).state.code, name);
     },
 
-    // Reclaims a seat after a disconnect. Returns the player's id.
     resume(code, token) {
       const session = typeof token === 'string' ? sessions.get(token) : undefined;
-      if (!session || session.code !== normalizeRoomCode(code)) throw new GameError(ERRORS.INVALID_SESSION);
+      if (!session || session.code !== normalizeRoomCode(code)) {
+        throw new GameError(ERRORS.INVALID_SESSION);
+      }
       const room = getRoom(session.code);
       clearTimeout(room.graceTimers.get(session.playerId));
       room.graceTimers.delete(session.playerId);
@@ -171,24 +234,154 @@ export function createRoomManager({
       return { code: session.code, playerId: session.playerId };
     },
 
-    async startGame(code, playerId, { roundCount = LIMITS.defaultRoundCount } = {}) {
+    setFilters(code, playerId, filters) {
       const room = getRoom(code);
-      // Fail fast before fetching questions; the reducer re-checks after.
+      dispatch(room.state.code, { type: 'set_filters', playerId, filters, now: clock() });
+      const updated = rooms.get(room.state.code);
+      if (updated) {
+        updated.state = {
+          ...updated.state,
+          poolSize: store.filterIndices({
+            ...updated.state.filters,
+            internationalOnly: updated.state.filters.moodPreset === 'international',
+          }).length,
+        };
+        onRoomChange(room.state.code);
+      }
+    },
+
+    mergeWatchlist(code, playerId, { text = null, ids = null } = {}) {
+      const room = getRoom(code);
+      let resolvedIds = Array.isArray(ids) ? ids : [];
+      let parseStats = null;
+      if (typeof text === 'string' && text.trim()) {
+        parseStats = resolveWatchlist(store, text);
+        resolvedIds = parseStats.matchedIds;
+      }
+      const res = dispatch(room.state.code, {
+        type: 'merge_watchlist',
+        playerId,
+        ids: resolvedIds,
+        now: clock(),
+      });
+      const updated = rooms.get(room.state.code);
+      if (updated) {
+        updated.state = {
+          ...updated.state,
+          poolSize: store.filterIndices({
+            ...updated.state.filters,
+            internationalOnly: updated.state.filters.moodPreset === 'international',
+          }).length,
+        };
+        onRoomChange(room.state.code);
+      }
+      return {
+        ...res,
+        matchedCount: parseStats ? parseStats.matchedIds.length : resolvedIds.length,
+        totalInput: parseStats ? parseStats.total : resolvedIds.length,
+      };
+    },
+
+    async startCalibration(code, playerId, { filters, totalRounds } = {}) {
+      const room = getRoom(code);
       if (room.state.hostId !== playerId) throw new GameError(ERRORS.NOT_HOST);
-      const count = Math.min(Math.max(1, Math.floor(Number(roundCount)) || LIMITS.defaultRoundCount), LIMITS.maxRoundCount);
-      const questions = await questionSource.pick(count);
-      const rounds = questions.map((q) => ({ ...q, clueToken: crypto.randomBytes(16).toString('base64url') }));
-      const roomCode = room.state.code;
-      dispatch(roomCode, { type: 'start', playerId, rounds, now: clock() });
-      forgetClueTokens(roomCode);
-      rounds.forEach((r) => clueTokens.set(r.clueToken, roomCode));
+      if (room.state.phase !== PHASES.LOBBY && room.state.phase !== PHASES.CONSENSUS) {
+        throw new GameError(ERRORS.WRONG_PHASE);
+      }
+
+      if (filters || totalRounds != null) {
+        dispatch(room.state.code, {
+          type: 'set_filters',
+          playerId,
+          filters: { ...(filters || {}), ...(totalRounds != null ? { totalRounds } : {}) },
+          now: clock(),
+        });
+      }
+
+      const effectiveFilter = await resolveFilter(room.state.filters);
+      const candidateIndices = store.filterIndices(effectiveFilter);
+      if (candidateIndices.length < 2) throw new GameError(ERRORS.EMPTY_POOL);
+
+      const playerSessions = new Map();
+      let actualRounds = room.state.totalRounds;
+      for (const pid of room.state.playerOrder) {
+        const sess = createCalibrationSession(store, {
+          filter: effectiveFilter,
+          moodPreset: effectiveFilter.moodPreset,
+          totalRounds: room.state.totalRounds,
+          random,
+        });
+        playerSessions.set(pid, sess);
+        actualRounds = sess.totalRounds;
+      }
+
+      room.candidateIndices = candidateIndices;
+      room.playerSessions = playerSessions;
+      dispatch(room.state.code, {
+        type: 'start',
+        playerId,
+        totalRounds: actualRounds,
+        poolSize: candidateIndices.length,
+        now: clock(),
+      });
     },
 
-    guess(code, playerId, text) {
-      return dispatch(getRoom(code).state.code, { type: 'guess', playerId, text, now: clock() });
+    vote(code, playerId, { winnerId = null, loserId = null, neither = false } = {}) {
+      const room = getRoom(code);
+      if (room.state.phase !== PHASES.CALIBRATING) throw new GameError(ERRORS.WRONG_PHASE);
+      const sess = room.playerSessions.get(playerId);
+      if (!sess) throw new GameError(ERRORS.UNKNOWN_PLAYER);
+      if (sess.done) throw new GameError(ERRORS.ALREADY_FINISHED);
+
+      try {
+        recordVote(store, sess, {
+          winnerId: winnerId != null ? Number(winnerId) : null,
+          loserId: loserId != null ? Number(loserId) : null,
+          neither: Boolean(neither),
+        });
+      } catch {
+        throw new GameError(ERRORS.BAD_REQUEST);
+      }
+
+      return dispatch(room.state.code, {
+        type: 'vote_progress',
+        playerId,
+        roundsDone: sess.votes.length,
+        finished: sess.done,
+        now: clock(),
+      });
     },
 
-    // Socket dropped: keep the seat for the grace period, then remove the player.
+    undoVote(code, playerId) {
+      const room = getRoom(code);
+      if (room.state.phase !== PHASES.CALIBRATING) throw new GameError(ERRORS.WRONG_PHASE);
+      const sess = room.playerSessions.get(playerId);
+      if (!sess) throw new GameError(ERRORS.UNKNOWN_PLAYER);
+      const undone = undoLastVote(store, sess);
+      if (!undone) throw new GameError(ERRORS.BAD_REQUEST);
+      return dispatch(room.state.code, {
+        type: 'undo_vote',
+        playerId,
+        roundsDone: sess.votes.length,
+        now: clock(),
+      });
+    },
+
+    computeNow(code, playerId) {
+      const room = getRoom(code);
+      return dispatch(room.state.code, { type: 'compute_now', playerId, now: clock() });
+    },
+
+    setConsensusMode(code, playerId, mode) {
+      const room = getRoom(code);
+      return dispatch(room.state.code, { type: 'set_consensus_mode', playerId, mode, now: clock() });
+    },
+
+    excludeMovie(code, playerId, movieId) {
+      const room = getRoom(code);
+      return dispatch(room.state.code, { type: 'exclude_movie', playerId, movieId, now: clock() });
+    },
+
     disconnect(code, playerId) {
       const room = rooms.get(code);
       if (!room?.state.players[playerId]) return;
@@ -208,15 +401,25 @@ export function createRoomManager({
 
     getPublicState(code, playerId) {
       const room = rooms.get(code);
-      return room ? toPublicState(room.state, playerId, clock()) : null;
-    },
-
-    // For the clue image endpoint: { status: 'ok' | 'locked' | 'not_found', clue }.
-    authorizeClue(token, level) {
-      const room = rooms.get(clueTokens.get(token));
-      if (!room) return { status: 'not_found', clue: null };
-      const status = clueImageAccess(room.state, token, level, clock());
-      return { status, clue: status === 'ok' ? room.state.rounds[room.state.roundIndex].clue : null };
+      if (!room) return null;
+      const sess = room.playerSessions.get(playerId);
+      const calibration =
+        room.state.phase === PHASES.CALIBRATING && sess
+          ? {
+              round: sess.round,
+              totalRounds: sess.totalRounds,
+              roundsDone: sess.votes.length,
+              finished: sess.done,
+              canUndo: sess.votes.length > 0,
+              calibrationStage: sess.round <= sess.params.coarseRounds ? 'coarse' : 'fine',
+              pair: sess.done ? null : getPublicPair(store, sess),
+            }
+          : null;
+      return toPublicState(room.state, playerId, {
+        now: clock(),
+        calibration,
+        consensus: room.consensus,
+      });
     },
 
     hasRoom: (code) => rooms.has(normalizeRoomCode(code)),

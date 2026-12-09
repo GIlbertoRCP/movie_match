@@ -1,26 +1,29 @@
-// Socket.io protocol for the game.
+// Socket.io protocol for MovieMatch v2 multiplayer consensus rooms.
 //
-// Client -> server (every event takes an ack callback that receives
-// `{ ok: true, ... }` or `{ ok: false, error }`):
-//   room:create  { name }            -> { code, playerId, token, state }
-//   room:join    { code, name }      -> { code, playerId, token, state }
-//   room:resume  { code, token }     -> { code, playerId, state }
-//   room:leave   {}                  -> {}
-//   game:start   { roundCount? }     -> {}
-//   guess:submit { text }            -> { correct, points? }
+// Client -> server (every event takes an ack callback receiving `{ ok: true, ... }`
+// or `{ ok: false, error }`):
+//   room:create        { name, filters? }                 -> { code, playerId, token, state }
+//   room:join          { code, name }                     -> { code, playerId, token, state }
+//   room:resume        { code, token }                    -> { code, playerId, state }
+//   room:leave         {}                                 -> {}
+//   room:filters       { filters }                        -> {}
+//   room:start         { totalRounds?, filters? }         -> {}
+//   room:vote          { winnerId?, loserId?, neither? }  -> { roundsDone, finished, enteredConsensus }
+//   room:compute       {}                                 -> {}
+//   room:consensusMode { mode }                           -> {}
+//   room:action        { action, movieId }                -> {}
 //
 // Server -> client:
-//   room:state       public room state for this player (see toPublicState)
-//   session:replaced this seat was resumed from another tab/device
+//   room:state         tailored public room state for this player
+//   room:consensus     emitted when consensus is computed or re-ranked
+//   session:replaced   this seat was resumed from another tab/device
 //
-// Identity rule: which room and player a socket acts as is stored in
-// socket.data by this module after create/join/resume. Nothing in a payload
-// can choose a player id.
+// Identity rule: room code and playerId live in socket.data after create/join/resume.
 
 import { GameError, normalizeRoomCode } from './manager.js';
-import { ERRORS, LIMITS } from './constants.js';
+import { ERRORS } from './constants.js';
 
-const DEFAULT_GUESS_RATE = { max: 5, windowMs: 3_000 };
+const DEFAULT_VOTE_RATE = { max: 8, windowMs: 3_000 };
 
 function createRateLimiter({ max, windowMs }, clock) {
   let stamps = [];
@@ -33,8 +36,11 @@ function createRateLimiter({ max, windowMs }, clock) {
   };
 }
 
-export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RATE, clock = () => Date.now(), logger = console } = {}) {
-  // playerId -> socket id currently acting for that player
+export function registerGameHandlers(
+  io,
+  manager,
+  { voteRate = DEFAULT_VOTE_RATE, clock = () => Date.now(), logger = console } = {}
+) {
   const activeSocketByPlayer = new Map();
 
   function broadcastRoom(code) {
@@ -46,6 +52,11 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
         socket.emit('room:state', manager.getPublicState(code, socket.data.playerId));
       }
     }
+  }
+
+  function broadcastConsensus(code, consensus) {
+    if (!consensus) return;
+    io.to(code).emit('room:consensus', consensus);
   }
 
   function bindSocket(socket, code, playerId) {
@@ -66,11 +77,12 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
   function unbindSocket(socket) {
     const { code, playerId } = socket.data;
     if (code) socket.leave(code);
-    if (playerId && activeSocketByPlayer.get(playerId) === socket.id) activeSocketByPlayer.delete(playerId);
+    if (playerId && activeSocketByPlayer.get(playerId) === socket.id) {
+      activeSocketByPlayer.delete(playerId);
+    }
     socket.data = {};
   }
 
-  // Wraps a handler: validates the payload shape, normalises errors, never throws.
   function handle(socket, event, fn) {
     socket.on(event, async (payload, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
@@ -94,7 +106,6 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
     return { code, playerId };
   };
 
-  // A socket in one room that creates or joins another leaves the first for good.
   const leaveCurrentRoom = (socket) => {
     const { code, playerId } = socket.data;
     if (!code) return;
@@ -104,11 +115,11 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
 
   io.on('connection', (socket) => {
     socket.data = {};
-    const allowGuess = createRateLimiter(guessRate, clock);
+    const allowVote = createRateLimiter(voteRate, clock);
 
-    handle(socket, 'room:create', ({ name }) => {
+    handle(socket, 'room:create', ({ name, filters }) => {
       leaveCurrentRoom(socket);
-      const { code, playerId, token } = manager.createRoom(name);
+      const { code, playerId, token } = manager.createRoom(name, filters);
       bindSocket(socket, code, playerId);
       return { code, playerId, token, state: manager.getPublicState(code, playerId) };
     });
@@ -116,11 +127,9 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
     handle(socket, 'room:join', ({ code, name }) => {
       const target = normalizeRoomCode(code);
       if (socket.data.code === target) throw new GameError(ERRORS.BAD_REQUEST);
-      // Join first so a failed join (full, in progress) doesn't drop the current room.
       const joined = manager.joinRoom(target, name);
       leaveCurrentRoom(socket);
       bindSocket(socket, joined.code, joined.playerId);
-      // Others were notified before this socket joined the channel; refresh everyone.
       broadcastRoom(joined.code);
       return { ...joined, state: manager.getPublicState(joined.code, joined.playerId) };
     });
@@ -137,16 +146,45 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
       leaveCurrentRoom(socket);
     });
 
-    handle(socket, 'game:start', async ({ roundCount }) => {
+    handle(socket, 'room:filters', ({ filters }) => {
       const { code, playerId } = requireRoom(socket);
-      await manager.startGame(code, playerId, { roundCount });
+      manager.setFilters(code, playerId, filters);
     });
 
-    handle(socket, 'guess:submit', ({ text }) => {
+    handle(socket, 'room:watchlist', ({ text, ids }) => {
       const { code, playerId } = requireRoom(socket);
-      if (typeof text !== 'string' || text.length > LIMITS.guessMaxLength) throw new GameError(ERRORS.BAD_REQUEST);
-      if (!allowGuess()) throw new GameError(ERRORS.RATE_LIMITED);
-      return manager.guess(code, playerId, text);
+      return manager.mergeWatchlist(code, playerId, { text, ids });
+    });
+
+    handle(socket, 'room:start', async ({ totalRounds, filters }) => {
+      const { code, playerId } = requireRoom(socket);
+      await manager.startCalibration(code, playerId, { totalRounds, filters });
+    });
+
+    handle(socket, 'room:vote', ({ winnerId, loserId, neither }) => {
+      const { code, playerId } = requireRoom(socket);
+      if (!allowVote()) throw new GameError(ERRORS.RATE_LIMITED);
+      return manager.vote(code, playerId, { winnerId, loserId, neither });
+    });
+
+    handle(socket, 'room:undo', () => {
+      const { code, playerId } = requireRoom(socket);
+      return manager.undoVote(code, playerId);
+    });
+
+    handle(socket, 'room:compute', () => {
+      const { code, playerId } = requireRoom(socket);
+      manager.computeNow(code, playerId);
+    });
+
+    handle(socket, 'room:consensusMode', ({ mode }) => {
+      const { code, playerId } = requireRoom(socket);
+      manager.setConsensusMode(code, playerId, mode);
+    });
+
+    handle(socket, 'room:action', ({ movieId }) => {
+      const { code, playerId } = requireRoom(socket);
+      manager.excludeMovie(code, playerId, movieId);
     });
 
     socket.on('disconnect', () => {
@@ -157,5 +195,5 @@ export function registerGameHandlers(io, manager, { guessRate = DEFAULT_GUESS_RA
     });
   });
 
-  return { broadcastRoom };
+  return { broadcastRoom, broadcastConsensus };
 }

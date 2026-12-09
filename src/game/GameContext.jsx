@@ -1,11 +1,10 @@
-// Client-side game state: one socket, the latest room:state from the server,
-// and the actions players take. The server is the source of truth; this only
-// mirrors what it sends and remembers the session token for reconnects.
+// Client-side multiplayer room state (Socket.io) for MovieMatch v2.
+// Only used when a user opts into "Watch with someone" or opens a ?room=CODE link.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { BACKEND_URL } from '../config';
 
-const SESSION_KEY = 'movie-match:session';
+const SESSION_KEY = 'movie-match:v2-session';
 const ACK_TIMEOUT_MS = 8_000;
 
 export const GameContext = createContext(null);
@@ -24,11 +23,10 @@ function writeSession(session) {
     if (session) sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
     else sessionStorage.removeItem(SESSION_KEY);
   } catch {
-    // Storage unavailable: reconnects within this page still work.
+    // Storage unavailable: reconnects within this tab still work.
   }
 }
 
-// Keeps ?room=CODE in the address bar so the URL is the share link.
 function setRoomInUrl(code) {
   const url = new URL(window.location.href);
   if (code) url.searchParams.set('room', code);
@@ -47,14 +45,25 @@ export function GameProvider({ children }) {
   const [room, setRoom] = useState(null);
   const [connected, setConnected] = useState(false);
   const [resuming, setResuming] = useState(Boolean(sessionRef.current));
-  const [notice, setNotice] = useState(null); // error code shown on the home screen
-  // serverNow ≈ Date.now() + clockOffset. Timers are drawn from server timestamps.
-  const [clockOffset, setClockOffset] = useState(0);
+  const [notice, setNotice] = useState(null);
 
   const applyState = useCallback((state) => {
     if (!state) return;
-    setClockOffset(state.serverNow - Date.now());
     setRoom(state);
+  }, []);
+
+  const applyConsensus = useCallback((consensus) => {
+    if (!consensus) return;
+    setRoom((prev) =>
+      prev
+        ? {
+            ...prev,
+            phase: 'consensus',
+            consensusMode: consensus.mode,
+            consensus,
+          }
+        : prev
+    );
   }, []);
 
   const forgetSession = useCallback((code = null) => {
@@ -67,6 +76,7 @@ export function GameProvider({ children }) {
 
   const call = useCallback((event, payload = {}) => {
     const socket = socketRef.current;
+    if (!socket) return Promise.resolve({ ok: false, error: 'offline' });
     return socket
       .timeout(ACK_TIMEOUT_MS)
       .emitWithAck(event, payload)
@@ -88,14 +98,15 @@ export function GameProvider({ children }) {
     socketRef.current = socket;
     socket.on('connect', () => {
       setConnected(true);
-      resume(); // first load with a saved seat, or any reconnect after a drop
+      resume();
     });
     socket.on('disconnect', () => setConnected(false));
     socket.on('connect_error', () => setResuming(false));
     socket.on('room:state', applyState);
+    socket.on('room:consensus', applyConsensus);
     socket.on('session:replaced', () => forgetSession('replaced'));
     return () => socket.disconnect();
-  }, [applyState, forgetSession, resume]);
+  }, [applyConsensus, applyState, forgetSession, resume]);
 
   const enterRoom = useCallback(
     (reply, name) => {
@@ -110,8 +121,8 @@ export function GameProvider({ children }) {
 
   const actions = useMemo(
     () => ({
-      async createRoom(name) {
-        const reply = await call('room:create', { name });
+      async createRoom(name, filters) {
+        const reply = await call('room:create', { name, filters });
         if (reply.ok) enterRoom(reply, name);
         return reply;
       },
@@ -120,8 +131,16 @@ export function GameProvider({ children }) {
         if (reply.ok) enterRoom(reply, name);
         return reply;
       },
-      startGame: (roundCount) => call('game:start', { roundCount }),
-      guess: (text) => call('guess:submit', { text }),
+      setRoomFilters: (filters) => call('room:filters', { filters }),
+      mergeRoomWatchlist: ({ text, ids }) => call('room:watchlist', { text, ids }),
+      startCalibration: (opts = {}) => call('room:start', opts),
+      submitRoomVote: ({ winnerId, loserId, neither = false }) =>
+        call('room:vote', { winnerId, loserId, neither }),
+      undoRoomVote: () => call('room:undo', {}),
+      computeNow: () => call('room:compute', {}),
+      setConsensusMode: (mode) => call('room:consensusMode', { mode }),
+      excludeRoomMovie: (movieId, action = 'not_tonight') =>
+        call('room:action', { action, movieId }),
       async leave() {
         await call('room:leave');
         forgetSession();
@@ -139,10 +158,9 @@ export function GameProvider({ children }) {
       resuming,
       notice,
       savedName: sessionRef.current?.name ?? '',
-      serverNow: () => Date.now() + clockOffset,
       ...actions,
     }),
-    [room, connected, resuming, notice, clockOffset, actions]
+    [room, connected, resuming, notice, actions]
   );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
@@ -153,20 +171,3 @@ export function useGame() {
   if (!context) throw new Error('useGame must be used within a GameProvider');
   return context;
 }
-
-// Re-renders on an interval while `active`, returning the current server time.
-export function useServerClock(active, intervalMs = 200) {
-  const { serverNow } = useGame();
-  const [now, setNow] = useState(serverNow);
-  useEffect(() => {
-    if (!active) return undefined;
-    setNow(serverNow());
-    const id = setInterval(() => setNow(serverNow()), intervalMs);
-    return () => clearInterval(id);
-  }, [active, intervalMs, serverNow]);
-  return now;
-}
-
-// Server clue URLs are paths (/api/clues/<token>); the dev preview passes a ready-made image URL.
-export const clueImageUrl = (clue, level) =>
-  clue.url.startsWith('/') ? `${BACKEND_URL}${clue.url}/${level}` : clue.url;

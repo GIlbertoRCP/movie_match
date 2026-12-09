@@ -1,0 +1,674 @@
+// Online active-learning preference engine for MovieMatch v2.
+//
+// Represents each user session as a continuous preference vector u in R^d
+// updated via regularized Bradley-Terry / logistic gradient steps from fast
+// pairwise ("This or That") votes, paired with Coarse-to-Fine active pair
+// selection and explainable feature/vote attribution.
+
+import { dotPairFlat, l2Normalize, sharesFranchise, toPublicMovie } from './vectorStore.js';
+
+export const DEFAULT_TOTAL_ROUNDS = 6;
+export const MIN_ROUNDS = 5;
+export const MAX_ROUNDS = 7;
+
+export const DEFAULT_HYPERPARAMS = {
+  eta: 1.25, // Bradley-Terry logistic step size
+  lambda: 0.04, // L2 weight decay regularization
+  neitherEta: 0.25, // negative pull away from both films on "Neither"
+  coarseRounds: 3, // Rounds 1..3: coarse orthogonal splits; 4..N: fine boundary
+  priorNorm: 0.25, // gentle initial centroid norm
+  moodPriorNorm: 0.65, // stronger prior when user chooses an explicit mood preset
+};
+
+export function sigmoid(x) {
+  if (x >= 0) {
+    const z = Math.exp(-x);
+    return 1 / (1 + z);
+  }
+  const z = Math.exp(x);
+  return z / (1 + z);
+}
+
+// Initializes u at the centroid of the filtered candidate pool, optionally
+// steered by a mood preset vector.
+export function initPreferenceVector(
+  store,
+  candidateIndices,
+  { moodPreset = null, priorNorm = DEFAULT_HYPERPARAMS.priorNorm, moodPriorNorm = DEFAULT_HYPERPARAMS.moodPriorNorm } = {}
+) {
+  const { vectors, dim } = store;
+  const u = new Float32Array(dim);
+
+  if (candidateIndices.length > 0) {
+    for (let k = 0; k < candidateIndices.length; k++) {
+      const off = candidateIndices[k] * dim;
+      for (let d = 0; d < dim; d++) u[d] += vectors[off + d];
+    }
+    l2Normalize(u);
+  }
+
+  const moodVec = moodPreset ? store.getMoodVector(moodPreset) : null;
+  if (moodVec) {
+    for (let d = 0; d < dim; d++) {
+      u[d] = 0.8 * moodVec[d] + 0.2 * u[d];
+    }
+    l2Normalize(u);
+    for (let d = 0; d < dim; d++) u[d] *= moodPriorNorm;
+  } else {
+    for (let d = 0; d < dim; d++) u[d] *= priorNorm;
+  }
+
+  return u;
+}
+
+// Regularized Bradley-Terry / logistic gradient update (mutates and returns u).
+//
+//   Winner A over B: Δ = v_A - v_B
+//     u <- u + η * (1 - σ(u^T Δ)) * Δ - λ * u
+//
+//   Neither:
+//     u <- u - η_neg * (v_A + v_B) - λ * u
+export function applyPairwiseUpdate(
+  u,
+  vecA,
+  vecB,
+  {
+    outcome, // 'A' | 'B' | 'neither'
+    eta = DEFAULT_HYPERPARAMS.eta,
+    lambda = DEFAULT_HYPERPARAMS.lambda,
+    neitherEta = DEFAULT_HYPERPARAMS.neitherEta,
+  }
+) {
+  const dim = u.length;
+  const decay = 1 - lambda;
+
+  if (outcome === 'neither') {
+    for (let d = 0; d < dim; d++) {
+      u[d] = u[d] * decay - neitherEta * (vecA[d] + vecB[d]);
+    }
+    return u;
+  }
+
+  const win = outcome === 'A' ? vecA : vecB;
+  const lose = outcome === 'A' ? vecB : vecA;
+
+  let margin = 0;
+  for (let d = 0; d < dim; d++) {
+    margin += u[d] * (win[d] - lose[d]);
+  }
+  const gradScale = eta * (1 - sigmoid(margin));
+
+  for (let d = 0; d < dim; d++) {
+    u[d] = u[d] * decay + gradScale * (win[d] - lose[d]);
+  }
+  return u;
+}
+
+// Creates an active-learning solo calibration session.
+export function createCalibrationSession(
+  store,
+  {
+    filter = {},
+    moodPreset = null,
+    totalRounds = DEFAULT_TOTAL_ROUNDS,
+    seenIds = [],
+    rejectedIds = [],
+    random = Math.random,
+    hyperparams = {},
+  } = {}
+) {
+  const params = { ...DEFAULT_HYPERPARAMS, ...hyperparams };
+  const effectiveFilter = {
+    ...filter,
+    internationalOnly: filter.internationalOnly || moodPreset === 'international',
+  };
+
+  const seenSet = new Set(seenIds.map(Number));
+  const rejectedSet = new Set(rejectedIds.map(Number));
+  const excluded = new Set([...seenSet, ...rejectedSet]);
+
+  let candidateIndices = store.filterIndices(effectiveFilter, excluded);
+  let relaxedFilter = false;
+
+  // If filters yield < 2 movies (e.g., ultra-niche combination), keep pool metadata honest
+  // and let caller decide; never silently violate a user's watchlist.
+  const clampedRounds = Math.min(
+    MAX_ROUNDS,
+    Math.max(MIN_ROUNDS, Math.floor(Number(totalRounds)) || DEFAULT_TOTAL_ROUNDS)
+  );
+  // Adapt round count down gracefully for small watchlists (e.g. 6-movie backlog -> 3-5 rounds).
+  const maxFeasibleRounds = Math.max(1, Math.floor(candidateIndices.length / 2));
+  const rounds = Math.min(clampedRounds, maxFeasibleRounds);
+
+  const u0 = initPreferenceVector(store, candidateIndices, {
+    moodPreset,
+    priorNorm: params.priorNorm,
+    moodPriorNorm: params.moodPriorNorm,
+  });
+
+  const session = {
+    filter: effectiveFilter,
+    moodPreset,
+    relaxedFilter,
+    totalRounds: rounds,
+    round: 1,
+    candidateIndices,
+    u0,
+    u: new Float32Array(u0),
+    votes: [], // { round, filmAId, filmBId, winnerId, loserId, neither }
+    seenIds: seenSet,
+    rejectedIds: rejectedSet,
+    shownIds: new Set(),
+    probedGenres: new Set(),
+    currentPair: null, // [indexA, indexB]
+    done: candidateIndices.length < 2,
+    params,
+    random,
+  };
+
+  if (!session.done) {
+    session.currentPair = selectNextPair(store, session);
+    if (!session.currentPair) session.done = true;
+  }
+
+  return session;
+}
+
+// Active pair selection:
+//   Rounds 1..3 (Coarse Split): pick two recognizable, high-contrast films near
+//     the top of the candidate distribution with low cosine similarity (v_A^T v_B ~ 0)
+//     and fresh genre coverage to slice taste space rapidly.
+//   Rounds 4..N (Fine Boundary): pick two strong top candidates whose predicted
+//     scores are nearly tied (|u^T v_A - u^T v_B| small) to resolve the final trade-off.
+export function selectNextPair(store, session) {
+  const { movies, vectors, dim, fameScores } = store;
+  const { u, candidateIndices, shownIds, seenIds, rejectedIds, probedGenres, round, params, random } =
+    session;
+
+  const isEligible = (idx, allowShown = false) => {
+    const id = movies[idx].id;
+    if (seenIds.has(id) || rejectedIds.has(id)) return false;
+    if (!allowShown && shownIds.has(id)) return false;
+    return true;
+  };
+
+  let eligible = candidateIndices.filter((idx) => isEligible(idx, false));
+  if (eligible.length > 24 && shownIds.size > 0) {
+    const shownTitles = [...shownIds]
+      .map((id) => store.getMovieById(id)?.title)
+      .filter(Boolean);
+    const freshFranchise = eligible.filter(
+      (idx) => !shownTitles.some((t) => sharesFranchise(t, movies[idx].title))
+    );
+    if (freshFranchise.length >= 10) eligible = freshFranchise;
+  }
+  if (eligible.length < 2) {
+    // Tiny watchlist fallback: allow reusing previously shown (un-rejected) films.
+    eligible = candidateIndices.filter((idx) => isEligible(idx, true));
+  }
+  if (eligible.length < 2) return null;
+
+  const scores = store.scoreCandidates(u, eligible);
+  const isCoarse = round <= params.coarseRounds;
+
+  // Build ranked candidate entries.
+  const ranked = new Array(eligible.length);
+  for (let i = 0; i < eligible.length; i++) {
+    const idx = eligible[i];
+    const pred = scores[i];
+    const fame = fameScores[idx];
+    // Early rounds blend fame so anchors are recognizable; late rounds trust u^T v_i.
+    const rankScore = isCoarse
+      ? round === 1 && !session.moodPreset
+        ? fame + 0.15 * pred
+        : pred + 0.35 * fame
+      : pred + 0.06 * fame;
+    ranked[i] = { idx, pred, fame, rankScore };
+  }
+  ranked.sort((a, b) => b.rankScore - a.rankScore);
+
+  let bestPair = null;
+
+  if (isCoarse) {
+    // Scale coarse pool with catalog size (up to 350 recognizable films) so
+    // Round 1-3 contrasts cover diverse genres/vibes beyond just top-80 blockbusters.
+    const topPool = ranked.slice(0, Math.min(350, ranked.length));
+    const shownIndices = [];
+    for (const id of shownIds) {
+      const sIdx = store.getIndexById(id);
+      if (sIdx >= 0) shownIndices.push(sIdx);
+    }
+
+    const maxSimToShown = (idx) => {
+      if (shownIndices.length === 0) return 0;
+      let maxSim = -1;
+      const off = idx * dim;
+      for (let s = 0; s < shownIndices.length; s++) {
+        const sim = dotPairFlat(vectors, off, shownIndices[s] * dim, dim);
+        if (sim > maxSim) maxSim = sim;
+      }
+      return maxSim;
+    };
+
+    // Anchor A: strong, recognizable candidate that explores a fresh direction
+    // (penalize films too close to already-shown anchors so Rounds 1-3 slice orthogonal axes).
+    const anchorCandidates = topPool.slice(0, Math.min(80, topPool.length));
+    let bestAnchor = anchorCandidates[0];
+    let bestAnchorScore = -Infinity;
+    for (const c of anchorCandidates) {
+      const m = movies[c.idx];
+      const freshGenres = (m.genres || []).filter((g) => !probedGenres.has(g)).length;
+      const novelty = 1 - Math.max(0, maxSimToShown(c.idx));
+      const val =
+        c.rankScore +
+        (round > 1 ? 0.95 * novelty : 0) +
+        0.15 * freshGenres +
+        random() * 0.04;
+      if (val > bestAnchorScore) {
+        bestAnchorScore = val;
+        bestAnchor = c;
+      }
+    }
+
+    // Contrast B: maximally opposite cosine similarity to A and fresh relative to
+    // previously shown films, distinct primary genre, while staying recognizable.
+    const aGenres = new Set(movies[bestAnchor.idx].genres || []);
+    let bestB = null;
+    let bestBScore = -Infinity;
+    const offA = bestAnchor.idx * dim;
+
+    for (const c of topPool) {
+      if (c.idx === bestAnchor.idx) continue;
+      const cos = dotPairFlat(vectors, offA, c.idx * dim, dim);
+      const bGenres = movies[c.idx].genres || [];
+      const genreOverlap = bGenres.filter((g) => aGenres.has(g)).length;
+      const freshGenres = bGenres.filter((g) => !probedGenres.has(g)).length;
+      const contrast = 1 - cos;
+      const novelty = 1 - Math.max(0, maxSimToShown(c.idx));
+      const score =
+        1.75 * contrast +
+        0.4 * c.rankScore +
+        (round > 1 ? 0.65 * novelty : 0) -
+        0.25 * genreOverlap +
+        0.1 * freshGenres +
+        random() * 0.03;
+      if (score > bestBScore) {
+        bestBScore = score;
+        bestB = c;
+      }
+    }
+    if (bestB) bestPair = [bestAnchor.idx, bestB.idx];
+  } else {
+    // Fine Boundary (Rounds 4..N): D-optimal / Fisher-information pair selection.
+    // Pick two strong top contenders whose predicted scores are nearly tied
+    // (|s_A - s_B| small -> max entropy) while keeping meaningful semantic
+    // contrast (1 - cos large -> large ||v_A - v_B||) and probing directions
+    // not already bisected by earlier votes.
+    const topPool = ranked.slice(0, Math.min(60, ranked.length));
+    const prevDeltas = [];
+    for (const v of session.votes) {
+      if (v.neither) continue;
+      const idx1 = store.getIndexById(v.filmAId);
+      const idx2 = store.getIndexById(v.filmBId);
+      if (idx1 < 0 || idx2 < 0) continue;
+      const d = new Float32Array(dim);
+      const o1 = idx1 * dim;
+      const o2 = idx2 * dim;
+      for (let k = 0; k < dim; k++) d[k] = vectors[o1 + k] - vectors[o2 + k];
+      l2Normalize(d);
+      prevDeltas.push(d);
+    }
+
+    let bestUtility = -Infinity;
+    const candDelta = new Float32Array(dim);
+
+    for (let i = 0; i < topPool.length; i++) {
+      const a = topPool[i];
+      const offA = a.idx * dim;
+      for (let j = i + 1; j < topPool.length; j++) {
+        const b = topPool[j];
+        const offB = b.idx * dim;
+        const cos = dotPairFlat(vectors, offA, offB, dim);
+        if (cos > 0.88 && topPool.length > 4) continue;
+
+        let maxAlignPrev = 0;
+        if (prevDeltas.length > 0) {
+          let normSq = 0;
+          for (let k = 0; k < dim; k++) {
+            const diff = vectors[offA + k] - vectors[offB + k];
+            candDelta[k] = diff;
+            normSq += diff * diff;
+          }
+          const invNorm = normSq > 1e-8 ? 1 / Math.sqrt(normSq) : 0;
+          for (let p = 0; p < prevDeltas.length; p++) {
+            const pd = prevDeltas[p];
+            let dot = 0;
+            for (let k = 0; k < dim; k++) dot += candDelta[k] * pd[k];
+            const absAlign = Math.abs(dot * invNorm);
+            if (absAlign > maxAlignPrev) maxAlignPrev = absAlign;
+          }
+        }
+
+        const meanPred = 0.5 * (a.pred + b.pred);
+        const gap = Math.abs(a.pred - b.pred);
+        const contrast = 1 - cos;
+        const orthoBonus = 1 - maxAlignPrev;
+        const utility =
+          0.9 * meanPred -
+          1.8 * gap +
+          0.75 * contrast +
+          0.45 * orthoBonus +
+          random() * 0.015;
+        if (utility > bestUtility) {
+          bestUtility = utility;
+          bestPair = [a.idx, b.idx];
+        }
+      }
+    }
+  }
+
+  if (!bestPair) bestPair = [ranked[0].idx, ranked[1].idx];
+
+  // Randomly swap left/right presentation to prevent position bias.
+  if (random() < 0.5) bestPair = [bestPair[1], bestPair[0]];
+
+  for (const idx of bestPair) {
+    shownIds.add(movies[idx].id);
+    for (const g of movies[idx].genres || []) probedGenres.add(g);
+  }
+  return bestPair;
+}
+
+// Recomputes session.u cleanly from session.u0 + session.votes via regularized
+// Bradley-Terry passes (~0.04ms for <=7 votes).
+function recomputePreferenceVector(store, session) {
+  const base = session.u0 ? new Float32Array(session.u0) : new Float32Array(store.dim);
+  if (session.votes.length === 0) {
+    session.u = base;
+    return session.u;
+  }
+  const epochs = session.votes.length === 1 ? 1 : 8;
+  const etaScale = session.votes.length === 1 ? 1 : 0.6;
+  const neitherScale = session.votes.length === 1 ? 1 : 0.5;
+
+  for (let epoch = 0; epoch < epochs; epoch++) {
+    for (const v of session.votes) {
+      const vA = store.getVectorById(v.filmAId);
+      const vB = store.getVectorById(v.filmBId);
+      if (!vA || !vB) continue;
+      applyPairwiseUpdate(base, vA, vB, {
+        outcome: v.neither ? 'neither' : 'A',
+        eta: session.params.eta * etaScale,
+        lambda: session.params.lambda,
+        neitherEta: session.params.neitherEta * neitherScale,
+      });
+    }
+  }
+  session.u = base;
+  return session.u;
+}
+
+// Records a pairwise vote, updates u, and advances to the next pair or final results.
+export function recordVote(store, session, { winnerId = null, loserId = null, neither = false }) {
+  if (session.done) return session;
+
+  let idxA;
+  let idxB;
+  let outcome;
+
+  if (neither) {
+    if (winnerId != null && loserId != null) {
+      idxA = store.getIndexById(winnerId);
+      idxB = store.getIndexById(loserId);
+    } else if (session.currentPair) {
+      [idxA, idxB] = session.currentPair;
+    } else {
+      throw new Error('Missing pair for neither vote');
+    }
+    outcome = 'neither';
+    if (idxA >= 0) session.rejectedIds.add(store.movies[idxA].id);
+    if (idxB >= 0) session.rejectedIds.add(store.movies[idxB].id);
+  } else {
+    idxA = store.getIndexById(winnerId);
+    idxB = store.getIndexById(loserId);
+    if (idxA < 0 || idxB < 0) throw new Error('Invalid movie IDs in vote');
+    outcome = 'A';
+  }
+
+  const vecA = store.getVector(idxA);
+  const vecB = store.getVector(idxB);
+  applyPairwiseUpdate(session.u, vecA, vecB, {
+    outcome,
+    eta: session.params.eta,
+    lambda: session.params.lambda,
+    neitherEta: session.params.neitherEta,
+  });
+
+  session.votes.push({
+    round: session.round,
+    filmAId: store.movies[idxA].id,
+    filmBId: store.movies[idxB].id,
+    winnerId: neither ? null : store.movies[idxA].id,
+    loserId: neither ? null : store.movies[idxB].id,
+    neither: Boolean(neither),
+  });
+
+  if (session.votes.length > 1 && session.u0) {
+    recomputePreferenceVector(store, session);
+  }
+
+  if (session.round >= session.totalRounds) {
+    session.done = true;
+    session.currentPair = null;
+  } else {
+    session.round += 1;
+    session.currentPair = selectNextPair(store, session);
+    if (!session.currentPair) session.done = true;
+  }
+
+  return session;
+}
+
+// Steps back one pairwise vote, restoring the previous pair and recomputing u
+// cleanly from u0 + remaining votes.
+export function undoLastVote(store, session) {
+  if (!session.votes || session.votes.length === 0) return false;
+  const last = session.votes.pop();
+
+  if (last.neither) {
+    session.rejectedIds.delete(last.filmAId);
+    session.rejectedIds.delete(last.filmBId);
+  }
+
+  // Drop the unused next pair from shownIds so it can be re-selected later.
+  if (session.currentPair) {
+    for (const idx of session.currentPair) {
+      session.shownIds.delete(store.movies[idx].id);
+    }
+  }
+
+  const idxA = store.getIndexById(last.filmAId);
+  const idxB = store.getIndexById(last.filmBId);
+  session.done = false;
+  session.round = last.round;
+  session.currentPair = idxA >= 0 && idxB >= 0 ? [idxA, idxB] : selectNextPair(store, session);
+  recomputePreferenceVector(store, session);
+  return true;
+}
+
+// Generates an explainable "Why It Won" breakdown for a recommended film.
+export function buildExplanation(store, session, movieIdx, matchPct) {
+  const { movies, vectors, dim } = store;
+  const movie = movies[movieIdx];
+  const offM = movieIdx * dim;
+
+  // 1. Find pairwise choices that most positively drove this recommendation:
+  //    impact = v_m^T (v_win - v_lose)
+  const voteDrivers = [];
+  const winGenres = new Map();
+  const winKeywords = new Map();
+
+  for (const v of session.votes) {
+    if (v.neither || v.winnerId == null || v.loserId == null) continue;
+    const winIdx = store.getIndexById(v.winnerId);
+    const loseIdx = store.getIndexById(v.loserId);
+    if (winIdx < 0 || loseIdx < 0) continue;
+
+    const winMovie = movies[winIdx];
+    const loseMovie = movies[loseIdx];
+    const alignWin = dotPairFlat(vectors, offM, winIdx * dim, dim);
+    const alignLose = dotPairFlat(vectors, offM, loseIdx * dim, dim);
+    const impact = alignWin - alignLose;
+
+    for (const g of winMovie.genres || []) winGenres.set(g, (winGenres.get(g) || 0) + 1);
+    for (const k of winMovie.keywords || []) winKeywords.set(k.toLowerCase(), (winKeywords.get(k.toLowerCase()) || 0) + 1);
+
+    if (impact > 0.02) {
+      voteDrivers.push({
+        winnerId: winMovie.id,
+        winnerTitle: winMovie.title,
+        loserId: loseMovie.id,
+        loserTitle: loseMovie.title,
+        impact: Number(impact.toFixed(3)),
+      });
+    }
+  }
+  voteDrivers.sort((a, b) => b.impact - a.impact);
+  const influencingVotes = voteDrivers.slice(0, 2);
+
+  // 2. Shared tonal tags (genres + keywords aligned with user's chosen films).
+  const matchingGenres = (movie.genres || []).filter((g) => winGenres.has(g));
+  const matchingKeywords = (movie.keywords || []).filter((k) =>
+    winKeywords.has(k.toLowerCase())
+  );
+  const matchingTags = [
+    ...matchingGenres,
+    ...matchingKeywords,
+    ...(movie.genres || []).filter((g) => !matchingGenres.includes(g)),
+    ...(movie.keywords || []).filter((k) => !matchingKeywords.includes(k)),
+  ].slice(0, 4);
+
+  const pacingFit = [movie.decade, movie.runtime ? `${movie.runtime}m` : movie.runtimeBucket]
+    .filter(Boolean)
+    .join(' · ');
+
+  let summary;
+  if (influencingVotes.length > 0) {
+    const top = influencingVotes[0];
+    const toneSnippet = matchingTags.slice(0, 2).join(' & ').toLowerCase();
+    summary = toneSnippet
+      ? `Matches your ${toneSnippet} lean — driven by picking ${top.winnerTitle} over ${top.loserTitle}.`
+      : `Strongly aligned with your pick of ${top.winnerTitle} over ${top.loserTitle}.`;
+  } else if (session.moodPreset) {
+    summary = `Top semantic fit for your ${session.moodPreset} mood (${pacingFit}).`;
+  } else {
+    summary = `High cosine alignment (${matchPct}%) across tone, pacing, and era (${pacingFit}).`;
+  }
+
+  return {
+    matchPct,
+    matchingTags,
+    pacingFit,
+    influencingVotes,
+    summary,
+  };
+}
+
+// Returns top K recommendations with calibrated match percentages and Why It Won metadata.
+export function recommendTopK(store, session, k = 3) {
+  const { movies, vectors, dim, fameScores } = store;
+  const { u, candidateIndices, seenIds, rejectedIds, votes, filter } = session;
+
+  // Collect explicit pairwise losers so we don't recommend a film the user just voted against
+  // (unless the pool is tiny).
+  const loserIds = new Set(
+    votes.filter((v) => !v.neither && v.loserId != null).map((v) => v.loserId)
+  );
+  const localOwned = filter?.localOwnedIds instanceof Set ? filter.localOwnedIds : null;
+  const prioritizeLocal = filter?.localMode === 'prioritize' && localOwned && localOwned.size > 0;
+
+  // On full catalogs, surface fresh discoveries rather than repeating calibration
+  // anchor films; on small watchlists (<=24 films), allow winning calibration films.
+  const excludeShown = candidateIndices.length > 24 && session.shownIds?.size > 0;
+
+  let eligible = candidateIndices.filter((idx) => {
+    const id = movies[idx].id;
+    if (seenIds.has(id) || rejectedIds.has(id) || loserIds.has(id)) return false;
+    if (excludeShown && session.shownIds.has(id)) return false;
+    return true;
+  });
+  if (eligible.length < k) {
+    eligible = candidateIndices.filter((idx) => {
+      const id = movies[idx].id;
+      return !seenIds.has(id) && !rejectedIds.has(id) && !loserIds.has(id);
+    });
+  }
+  if (eligible.length < k) {
+    eligible = candidateIndices.filter((idx) => {
+      const id = movies[idx].id;
+      return !seenIds.has(id) && !rejectedIds.has(id);
+    });
+  }
+  if (eligible.length === 0) return [];
+
+  // Normalize u so cosine similarity always lives in [-1, 1], keeping quality
+  // prior and local-media boost consistently calibrated across 5-7 rounds.
+  const uUnit = l2Normalize(new Float32Array(u));
+  const rawDots = store.scoreCandidates(uUnit, eligible);
+
+  // Mean & std for smooth calibrated Match % across the pool.
+  let mean = 0;
+  for (let i = 0; i < rawDots.length; i++) mean += rawDots[i];
+  mean /= rawDots.length;
+  let variance = 0;
+  for (let i = 0; i < rawDots.length; i++) {
+    const diff = rawDots[i] - mean;
+    variance += diff * diff;
+  }
+  const std = Math.max(Math.sqrt(variance / rawDots.length), 1e-4);
+
+  const scored = eligible.map((idx, i) => {
+    const dot = rawDots[i];
+    const localBoost = prioritizeLocal && localOwned.has(movies[idx].id) ? 0.08 : 0;
+    const rankScore = dot + 0.16 * fameScores[idx] + localBoost;
+    const z = (dot - mean) / std;
+    const matchPct = Math.min(98, Math.max(55, Math.round(52 + 46 * sigmoid(0.78 * z))));
+    return { idx, dot, rankScore, matchPct };
+  });
+
+  scored.sort((a, b) => b.rankScore - a.rankScore);
+
+  // Select top K with diversity & franchise-dedup guard.
+  const chosen = [];
+  for (const cand of scored) {
+    if (chosen.length >= k) break;
+    const candTitle = movies[cand.idx].title;
+    const duplicateFranchise = chosen.some((prev) =>
+      sharesFranchise(movies[prev.idx].title, candTitle)
+    );
+    const tooClose = chosen.some(
+      (prev) => dotPairFlat(vectors, prev.idx * dim, cand.idx * dim, dim) > 0.68
+    );
+    if ((duplicateFranchise || tooClose) && scored.length > k + 5) continue;
+    chosen.push(cand);
+  }
+  // Fill if diversity guard skipped too many.
+  for (const cand of scored) {
+    if (chosen.length >= k) break;
+    if (!chosen.includes(cand)) chosen.push(cand);
+  }
+
+  return chosen.map((item) => ({
+    movie: toPublicMovie(movies[item.idx]),
+    score: Number(item.dot.toFixed(4)),
+    matchPct: item.matchPct,
+    whyItWon: buildExplanation(store, session, item.idx, item.matchPct),
+  }));
+}
+
+// Helper to expose a session's current pair as public movie objects.
+export function getPublicPair(store, session) {
+  if (!session.currentPair) return null;
+  const [idxA, idxB] = session.currentPair;
+  return [toPublicMovie(store.movies[idxA]), toPublicMovie(store.movies[idxB])];
+}

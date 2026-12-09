@@ -3,21 +3,22 @@ import http from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import tmdbRoutes from './routes/tmdbRoutes.js';
+import { createSoloRouter } from './routes/soloRoutes.js';
 import { createOriginCheck } from './origins.js';
 import { createRoomManager } from './game/manager.js';
 import { registerGameHandlers } from './game/socket.js';
-import { createFixtureQuestionSource } from './game/questions.js';
-import { IMAGE_CLUE_TYPES } from './game/room.js';
-import { createClueRenderer } from './content/images.js';
+import { createVectorStore } from './engine/vectorStore.js';
+import { createStarterCatalog } from './content/starterCatalog.js';
+import { createLocalMediaConnector } from './content/localMedia.js';
 
 // Builds the HTTP + Socket.io server without listening, so tests can run it
-// on a random port with fast timings.
+// on a random port with deterministic stores and fast timings.
 export function createGameServer({
   allowedOrigins = new Set(),
+  store = createVectorStore(createStarterCatalog()),
+  localMedia = createLocalMediaConnector(),
   timings,
-  questionSource = createFixtureQuestionSource(),
-  guessRate,
-  clueRenderer = createClueRenderer(),
+  voteRate,
   logger = console,
 } = {}) {
   const isAllowedOrigin = createOriginCheck(allowedOrigins);
@@ -25,58 +26,48 @@ export function createGameServer({
   const app = express();
   app.set('trust proxy', 1); // behind Render / nginx
   app.use(
-    cors((req, callback) => callback(null, { origin: isAllowedOrigin(req), methods: ['GET', 'POST'] }))
+    cors((req, callback) =>
+      callback(null, { origin: isAllowedOrigin(req), methods: ['GET', 'POST'] })
+    )
   );
-  app.use(express.json());
+  app.use(express.json({ limit: '1mb' })); // allow Letterboxd CSV uploads
 
+  const soloRouter = createSoloRouter({ store, localMedia });
+  app.use('/api', soloRouter);
   app.use('/api/tmdb', tmdbRoutes);
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date() });
-  });
-
-  // Clue images: opaque per-round token + level. The manager decides whether
-  // that level is unlocked yet; the browser never sees a TMDB image URL.
-  app.get('/api/clues/:token/:level', async (req, res) => {
-    const level = Number(req.params.level);
-    const { status, clue } = manager.authorizeClue(req.params.token, level);
-    if (status === 'not_found') return res.status(404).end();
-    if (status === 'locked') return res.status(403).end();
-    try {
-      const image = await clueRenderer.render(clue, level);
-      res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' }).send(image);
-    } catch (error) {
-      logger.error('[clues] render failed:', error);
-      res.status(502).end();
-    }
+    res.json({
+      status: 'ok',
+      version: 2,
+      catalogCount: store.count,
+      model: store.model,
+      timestamp: new Date(),
+    });
   });
 
   const httpServer = http.createServer(app);
   const io = new Server(httpServer, {
     cors: { origin: [...allowedOrigins] },
-    // CORS only covers the HTTP polling transport; WebSocket upgrades must be
-    // origin-checked explicitly.
+    // CORS only covers HTTP polling; WebSocket upgrades must be origin-checked explicitly.
     allowRequest: (req, callback) => callback(null, isAllowedOrigin(req)),
   });
 
-  // The manager reports changes; the socket layer turns them into broadcasts.
   let broadcastRoom = () => {};
+  let broadcastConsensus = () => {};
   const manager = createRoomManager({
-    questionSource,
+    store,
+    localMedia,
     timings,
     onRoomChange: (code) => broadcastRoom(code),
-    // Warm the first image during the intro so guessing starts without a wait.
-    onRoundStart: (question) => {
-      if (IMAGE_CLUE_TYPES.has(question.clue.type)) {
-        clueRenderer.render(question.clue, 0).catch((error) => logger.error('[clues] pre-render failed:', error));
-      }
-    },
+    onConsensus: (code, consensus) => broadcastConsensus(code, consensus),
   });
-  ({ broadcastRoom } = registerGameHandlers(io, manager, { guessRate, logger }));
+  ({ broadcastRoom, broadcastConsensus } = registerGameHandlers(io, manager, { voteRate, logger }));
 
   async function close() {
+    soloRouter.close();
     manager.close();
     await io.close(); // also closes httpServer
   }
 
-  return { app, httpServer, io, manager, close };
+  return { app, httpServer, io, manager, store, close };
 }
