@@ -15,7 +15,7 @@ export default function ServerColdStartBanner() {
     async function checkServerHealth() {
       // Set 4 second threshold for cold start notification
       timeoutId = setTimeout(() => {
-        if (isSubscribed && !dismissed) {
+        if (isSubscribed) {
           setIsWaking(true);
           setIsReady(false);
         }
@@ -72,7 +72,7 @@ export default function ServerColdStartBanner() {
             {!isReady ? (
               <Loader2 className="w-4 h-4 animate-spin text-stone-300 dark:text-stone-700" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-600" />
+              <CheckCircle2 className="w-4 h-4 text-stone-100 dark:text-stone-900" />
             )}
           </div>
 

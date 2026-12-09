@@ -1,99 +1,114 @@
 import React, { useState } from 'react';
 import { LogOut, RotateCcw, Loader2 } from 'lucide-react';
 import ThemeToggle from '../ThemeToggle';
+import MatchBreakdown from '../MatchBreakdown';
 import { useGame } from '../../game/GameContext';
 import { errorMessage } from '../../game/errors';
-import { RoundCountPicker } from './Lobby';
 import { primaryButton, quietButton, mutedText } from '../ui';
 
-function headline(ranked, you) {
-  const top = ranked[0];
-  const tied = ranked.filter((p) => p.score === top.score);
-  if (ranked.length > 1 && tied.length > 1) return "It's a tie";
-  if (ranked.length === 1) return `${top.score.toLocaleString()} points`;
-  return top.id === you ? 'You win' : `${top.name} wins`;
-}
-
-export default function Results() {
-  const { room, me, startGame, leave } = useGame();
-  const [rounds, setRounds] = useState(room.round?.total ?? 10);
+export default function Results({ savedIds, onToggleSave }) {
+  const { room, me, startCalibration, setConsensusMode, excludeRoomMovie, leave } = useGame();
   const [starting, setStarting] = useState(false);
+  const [busyMovieId, setBusyMovieId] = useState(null);
   const [error, setError] = useState(null);
 
-  const ranked = [...room.players].sort((a, b) => b.score - a.score);
+  const isHost = me?.isHost;
   const host = room.players.find((p) => p.isHost);
-  // Standard competition ranking: equal scores share a place.
-  const placeOf = (p) => ranked.findIndex((q) => q.score === p.score) + 1;
+  const consensus = room.consensus;
+  const recommendations = consensus?.recommendations ?? [];
 
   async function again() {
     setStarting(true);
     setError(null);
-    const reply = await startGame(rounds);
+    const reply = await startCalibration({
+      totalRounds: room.totalRounds,
+      filters: room.filters,
+    });
     setStarting(false);
+    if (!reply.ok) setError(reply.error);
+  }
+
+  async function handleModeChange(mode) {
+    setError(null);
+    const reply = await setConsensusMode(mode);
+    if (!reply.ok) setError(reply.error);
+  }
+
+  async function handleExclude(movieId, action) {
+    setBusyMovieId(movieId);
+    const reply = await excludeRoomMovie(movieId, action);
+    setBusyMovieId(null);
     if (!reply.ok) setError(reply.error);
   }
 
   return (
     <div className="min-h-full ambient-bg flex flex-col">
-      <header className="flex items-center justify-between px-4 pt-4 sm:px-6">
+      <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-4 sm:px-6">
         <button type="button" onClick={leave} className={quietButton}>
           <LogOut size={16} aria-hidden="true" />
-          Leave
+          Leave room
         </button>
         <ThemeToggle />
       </header>
 
-      <main className="flex-1 flex justify-center px-4 pb-10 pt-8 sm:pt-14">
-        <div className="w-full max-w-sm">
+      <main className="flex-1 flex justify-center px-4 pb-12 pt-6 sm:pt-10">
+        <div className="w-full max-w-3xl space-y-8">
           <div className="text-center">
-            <h1 className="font-serif text-5xl leading-tight text-stone-900 dark:text-stone-50 text-balance">{headline(ranked, room.you)}</h1>
-            <p className={`mt-2 ${mutedText}`}>
-              {room.round?.total} rounds{ranked.length === 1 ? ' solo' : ''} · room {room.code}
+            <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
+              Tonight&apos;s group picks
+            </h1>
+            <p className={`mt-2 text-sm ${mutedText}`}>
+              Room {room.code} · {room.players.length}{' '}
+              {room.players.length === 1 ? 'player' : 'players'} ·{' '}
+              {room.poolSize ? `${room.poolSize.toLocaleString()} films considered` : 'consensus ready'}
             </p>
           </div>
 
-          {ranked.length > 1 && (
-            <ol className="mt-10 divide-y divide-stone-200 border-y border-stone-200 dark:divide-stone-800 dark:border-stone-800" aria-label="Final scores">
-              {ranked.map((p) => {
-                const isYou = p.id === room.you;
-                return (
-                  <li key={p.id} className="flex items-center gap-4 py-3.5">
-                    <span className={`w-5 text-sm tabular-nums ${mutedText}`}>{placeOf(p)}</span>
-                    <span className={`flex-1 text-stone-900 dark:text-stone-100 ${isYou ? 'font-semibold' : ''}`}>
-                      {isYou ? `${p.name} (you)` : p.name}
-                    </span>
-                    <span className="font-serif text-2xl tabular-nums text-stone-900 dark:text-stone-50">{p.score.toLocaleString()}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
+          <MatchBreakdown
+            recommendations={recommendations}
+            savedIds={savedIds}
+            busyMovieId={busyMovieId}
+            onMarkSeen={(id) => handleExclude(id, 'mark_seen')}
+            onReroll={(id) => handleExclude(id, 'not_tonight')}
+            onToggleSave={onToggleSave}
+            isMultiplayer
+            you={room.you}
+            isHost={isHost}
+            consensusMode={consensus?.mode || room.consensusMode || 'nash'}
+            onChangeConsensusMode={handleModeChange}
+          />
 
-          <section className="mt-10 space-y-4" aria-label="Play again">
-            {me?.isHost ? (
-              <>
-                <RoundCountPicker value={rounds} onChange={setRounds} />
-                <button type="button" onClick={again} disabled={starting} className={`${primaryButton} w-full`}>
-                  {starting ? (
-                    <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  ) : (
-                    <RotateCcw size={18} aria-hidden="true" />
-                  )}
-                  {starting ? 'Starting…' : 'Play again'}
-                </button>
-              </>
+          <section className="mx-auto max-w-sm space-y-3 pt-2" aria-label="Recalibrate">
+            {isHost ? (
+              <button
+                type="button"
+                onClick={again}
+                disabled={starting}
+                className={`${primaryButton} w-full cursor-pointer`}
+              >
+                {starting ? (
+                  <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <RotateCcw size={18} aria-hidden="true" />
+                )}
+                {starting ? 'Starting fresh calibration…' : 'Calibrate again'}
+              </button>
             ) : (
-              <p className={`text-center ${mutedText}`}>Waiting for {host?.name ?? 'the host'} to start another game…</p>
+              <p className={`text-center text-sm ${mutedText}`}>
+                Waiting for {host?.name ?? 'the host'} to start another session…
+              </p>
             )}
-            <p role="alert" className="min-h-[1.25rem] text-center text-sm text-stone-700 dark:text-stone-300">
-              {error ? errorMessage(error) : ''}
-            </p>
+            {error && (
+              <p role="alert" className="text-center text-sm text-stone-700 dark:text-stone-300">
+                {errorMessage(error)}
+              </p>
+            )}
           </section>
         </div>
       </main>
 
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
-        Movie data and images from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
+        Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
       </footer>
     </div>
   );

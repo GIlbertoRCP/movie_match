@@ -1,0 +1,144 @@
+// Client REST API helpers for MovieMatch v2 solo calibration, watchlists,
+// streaming providers, and local saved/seen lists.
+
+import { BACKEND_API } from '../config';
+
+const SAVED_KEY = 'movie-match:saved';
+const SEEN_KEY = 'movie-match:seen';
+const PROVIDERS_KEY = 'movie-match:providers';
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BACKEND_API}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `HTTP ${res.status}`);
+    err.code = data.error || 'bad_request';
+    throw err;
+  }
+  return data;
+}
+
+export function fetchProviders(region = 'US') {
+  return request(`/providers?region=${encodeURIComponent(region)}`);
+}
+
+export function parseWatchlist(text) {
+  return request('/watchlist/parse', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+}
+
+export function fetchPoolCount({ filters, moodPreset, seenIds }) {
+  return request('/solo/count', {
+    method: 'POST',
+    body: JSON.stringify({ filters, moodPreset, seenIds }),
+  });
+}
+
+export function startSoloCalibration({ filters, moodPreset, totalRounds, seenIds }) {
+  return request('/solo/start', {
+    method: 'POST',
+    body: JSON.stringify({ filters, moodPreset, totalRounds, seenIds }),
+  });
+}
+
+export function submitSoloVote({ sessionId, winnerId, loserId, neither = false }) {
+  return request('/solo/vote', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId, winnerId, loserId, neither }),
+  });
+}
+
+export function undoSoloVote({ sessionId }) {
+  return request('/solo/undo', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId }),
+  });
+}
+
+export function submitSoloAction({ sessionId, action, movieId }) {
+  return request('/solo/action', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId, action, movieId }),
+  });
+}
+
+// On-demand official YouTube trailer lookup via the server's cached TMDB proxy.
+export async function fetchMovieTrailer(movieId) {
+  const data = await request(`/tmdb/videos/${encodeURIComponent(movieId)}`);
+  const videos = Array.isArray(data.results) ? data.results : [];
+  const yt = videos.filter((v) => v.site === 'YouTube' && v.key);
+  const pick =
+    yt.find((v) => v.type === 'Trailer' && v.official) ||
+    yt.find((v) => v.type === 'Trailer') ||
+    yt.find((v) => v.type === 'Teaser') ||
+    yt[0];
+  return pick ? { key: pick.key, name: pick.name || 'Trailer' } : null;
+}
+
+// On-demand TMDB / JustWatch regional watch link lookup.
+export async function fetchMovieWatchLink(movieId, region = 'US') {
+  const data = await request(`/tmdb/providers/${encodeURIComponent(movieId)}`);
+  const reg = data.results?.[region] || data.results?.US;
+  return reg?.link || null;
+}
+
+// --- Local persistence (Saved List, Seen IDs, preferred providers) -----------
+
+export function readSavedMovies() {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeSavedMovies(list) {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function readSeenIds() {
+  try {
+    const raw = localStorage.getItem(SEEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(Number).filter(Number.isFinite) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeSeenIds(ids) {
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set(ids)]));
+  } catch {
+    // ignore
+  }
+}
+
+export function readPreferredProviders() {
+  try {
+    const raw = localStorage.getItem(PROVIDERS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(Number).filter(Number.isFinite) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writePreferredProviders(ids) {
+  try {
+    localStorage.setItem(PROVIDERS_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore
+  }
+}

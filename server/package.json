@@ -9,7 +9,9 @@
     "dev": "node index.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build-pool": "node scripts/buildPool.js"
+    "build-catalog": "node scripts/buildCatalog.js",
+    "pack-catalog": "node scripts/packCatalog.js",
+    "benchmark": "node scripts/benchmark.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -17,7 +19,6 @@
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.3",
     "node-cache": "^5.1.2",
-    "sharp": "^0.35.5",
     "socket.io": "^4.8.3"
   },
   "devDependencies": {

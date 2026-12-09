@@ -3,18 +3,22 @@ import { Check } from 'lucide-react';
 
 const initial = (name) => name.trim().charAt(0).toUpperCase() || '?';
 
-// Everyone in the room as a compact row; a chip turns to ink when that player solves.
-export default function PlayerChips({ players, you }) {
+// Everyone in the room as a compact progress row; a chip flips to inverted ink when finished.
+export default function PlayerChips({ players, you, totalRounds = 6 }) {
   return (
     <ul className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" aria-label="Players">
       {players.map((p) => {
         const isYou = p.id === you;
         const label = isYou ? 'You' : p.name;
+        const done = Boolean(p.finished);
+        const progress =
+          typeof p.roundsDone === 'number' && !done ? `${p.roundsDone}/${totalRounds}` : null;
+
         return (
           <li
             key={p.id}
             className={`flex shrink-0 items-center gap-1.5 rounded-full border py-1 pl-1 pr-3 text-sm transition-colors duration-300 motion-reduce:transition-none ${
-              p.solved
+              done
                 ? 'border-stone-900 bg-stone-900 text-stone-50 dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
                 : p.connected
                   ? 'border-stone-300 text-stone-800 dark:border-stone-700 dark:text-stone-200'
@@ -23,15 +27,20 @@ export default function PlayerChips({ players, you }) {
           >
             <span
               className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold ${
-                p.solved ? 'bg-stone-700 text-stone-50 dark:bg-stone-300 dark:text-stone-900' : 'bg-stone-200 dark:bg-stone-800'
+                done
+                  ? 'bg-stone-700 text-stone-50 dark:bg-stone-300 dark:text-stone-900'
+                  : 'bg-stone-200 dark:bg-stone-800'
               }`}
               aria-hidden="true"
             >
-              {p.solved ? <Check size={13} strokeWidth={3} /> : initial(p.name)}
+              {done ? <Check size={13} strokeWidth={3} /> : initial(p.name)}
             </span>
-            {label}
+            <span>{label}</span>
+            {progress && (
+              <span className="font-serif text-xs tabular-nums opacity-75">{progress}</span>
+            )}
             <span className="sr-only">
-              {p.solved ? ', solved' : ''}
+              {done ? ', calibration finished' : progress ? `, ${progress} rounds done` : ''}
               {p.connected ? '' : ', away'}
             </span>
           </li>

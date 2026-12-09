@@ -1,0 +1,284 @@
+// Solo REST API routes for MovieMatch v2:
+//   POST /api/solo/start       -> starts a calibration session, returns Round 1 pair
+//   POST /api/solo/vote        -> submits A/B/Neither vote, returns next pair or Top 3
+//   POST /api/solo/action      -> mark_seen or not_tonight (instant reroll)
+//   POST /api/watchlist/parse  -> parses Letterboxd CSV or pasted title list
+//   GET  /api/providers        -> supported watch providers, presets, local media status
+//   GET  /api/catalog/status   -> catalog size, model, dim
+
+import express from 'express';
+import crypto from 'crypto';
+import {
+  applyPairwiseUpdate,
+  createCalibrationSession,
+  DEFAULT_TOTAL_ROUNDS,
+  getPublicPair,
+  recommendTopK,
+  recordVote,
+  undoLastVote,
+} from '../engine/preference.js';
+import { MOOD_PRESETS } from '../engine/vectorStore.js';
+import { resolveWatchlist } from '../engine/watchlist.js';
+
+const SESSION_TTL_MS = 30 * 60 * 1_000;
+const MAX_SESSIONS = 2_000;
+
+export const DECADE_OPTIONS = ['2020s', '2010s', '2000s', '1990s', '1980s', 'Classic'];
+
+export function createSoloRouter({ store, localMedia = null, clock = () => Date.now() }) {
+  const router = express.Router();
+  const sessions = new Map();
+
+  function sweepSessions() {
+    const cutoff = clock() - SESSION_TTL_MS;
+    for (const [id, entry] of sessions) {
+      if (entry.lastActiveAt < cutoff) sessions.delete(id);
+    }
+    if (sessions.size > MAX_SESSIONS) {
+      const oldest = [...sessions.entries()]
+        .sort((a, b) => a[1].lastActiveAt - b[1].lastActiveAt)
+        .slice(0, sessions.size - MAX_SESSIONS);
+      for (const [id] of oldest) sessions.delete(id);
+    }
+  }
+
+  const sweeper = setInterval(sweepSessions, 5 * 60 * 1_000);
+  sweeper.unref?.();
+
+  async function enrichFilterWithLocalMedia(filter = {}) {
+    if (!localMedia?.enabled || !filter.localMode || filter.localMode === 'off') {
+      return filter;
+    }
+    try {
+      const { ids } = await localMedia.getOwnedIds(store);
+      return { ...filter, localOwnedIds: ids };
+    } catch {
+      return filter;
+    }
+  }
+
+  router.get('/catalog/status', (req, res) => {
+    res.json({
+      count: store.count,
+      dim: store.dim,
+      model: store.model,
+      region: store.region,
+      builtAt: store.builtAt,
+      localMedia: {
+        enabled: Boolean(localMedia?.enabled),
+        provider: localMedia?.provider ?? null,
+      },
+    });
+  });
+
+  router.get('/providers', (req, res) => {
+    res.json({
+      region: String(req.query.region || store.region || 'US').toUpperCase(),
+      providers: store.getSupportedProviders(),
+      decades: DECADE_OPTIONS,
+      moodPresets: MOOD_PRESETS.map(({ id, label, description }) => ({ id, label, description })),
+      localMedia: {
+        enabled: Boolean(localMedia?.enabled),
+        provider: localMedia?.provider ?? null,
+      },
+      catalogCount: store.count,
+    });
+  });
+
+  router.post('/watchlist/parse', (req, res) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (!text.trim()) {
+      return res.status(400).json({ error: 'Provide a Letterboxd CSV or list of movie titles.' });
+    }
+    const resolved = resolveWatchlist(store, text);
+    res.json(resolved);
+  });
+
+  // Instant live pool preview (<1ms) as the user toggles streaming/runtime/era/watchlist filters.
+  router.post('/solo/count', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
+      const filter = await enrichFilterWithLocalMedia(rawFilter);
+      const moodPreset = typeof body.moodPreset === 'string' && body.moodPreset ? body.moodPreset : null;
+      const seenSet = new Set(Array.isArray(body.seenIds) ? body.seenIds.map(Number) : []);
+      const effectiveFilter = {
+        ...filter,
+        internationalOnly: filter.internationalOnly || moodPreset === 'international',
+      };
+      const indices = store.filterIndices(effectiveFilter, seenSet);
+      res.json({ poolSize: indices.length, totalCatalog: store.count });
+    } catch (err) {
+      res.status(400).json({ error: 'bad_request', message: err.message });
+    }
+  });
+
+  router.post('/solo/start', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
+      const filter = await enrichFilterWithLocalMedia(rawFilter);
+      const moodPreset = typeof body.moodPreset === 'string' && body.moodPreset ? body.moodPreset : null;
+      const totalRounds = Number(body.totalRounds) || DEFAULT_TOTAL_ROUNDS;
+      const seenIds = Array.isArray(body.seenIds) ? body.seenIds : [];
+
+      const session = createCalibrationSession(store, {
+        filter,
+        moodPreset,
+        totalRounds,
+        seenIds,
+      });
+
+      if (session.candidateIndices.length === 0) {
+        return res.status(422).json({
+          error: 'empty_pool',
+          message: 'No movies match these filters. Try relaxing a provider, runtime, or decade filter.',
+          poolSize: 0,
+        });
+      }
+
+      const sessionId = crypto.randomBytes(16).toString('base64url');
+      sessions.set(sessionId, { session, lastActiveAt: clock() });
+      if (sessions.size > MAX_SESSIONS) sweepSessions();
+
+      if (session.done) {
+        const recommendations = recommendTopK(store, session, 3);
+        return res.json({
+          sessionId,
+          poolSize: session.candidateIndices.length,
+          totalRounds: session.totalRounds,
+          round: session.round,
+          done: true,
+          pair: null,
+          recommendations,
+        });
+      }
+
+      return res.json({
+        sessionId,
+        poolSize: session.candidateIndices.length,
+        totalRounds: session.totalRounds,
+        round: session.round,
+        calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
+        canUndo: false,
+        done: false,
+        pair: getPublicPair(store, session),
+      });
+    } catch (err) {
+      res.status(400).json({ error: 'bad_request', message: err.message });
+    }
+  });
+
+  router.post('/solo/vote', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const entry = typeof body.sessionId === 'string' ? sessions.get(body.sessionId) : null;
+    if (!entry) {
+      return res.status(404).json({ error: 'session_not_found', message: 'Calibration session expired. Start a fresh run.' });
+    }
+
+    entry.lastActiveAt = clock();
+    const { session } = entry;
+
+    try {
+      recordVote(store, session, {
+        winnerId: body.winnerId != null ? Number(body.winnerId) : null,
+        loserId: body.loserId != null ? Number(body.loserId) : null,
+        neither: Boolean(body.neither),
+      });
+    } catch (err) {
+      return res.status(400).json({ error: 'invalid_vote', message: err.message });
+    }
+
+    if (session.done) {
+      const recommendations = recommendTopK(store, session, 3);
+      return res.json({
+        sessionId: body.sessionId,
+        done: true,
+        round: session.round,
+        totalRounds: session.totalRounds,
+        poolSize: session.candidateIndices.length,
+        pair: null,
+        recommendations,
+      });
+    }
+
+    return res.json({
+      sessionId: body.sessionId,
+      done: false,
+      round: session.round,
+      totalRounds: session.totalRounds,
+      calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
+      canUndo: session.votes.length > 0,
+      poolSize: session.candidateIndices.length,
+      pair: getPublicPair(store, session),
+    });
+  });
+
+  router.post('/solo/undo', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const entry = typeof body.sessionId === 'string' ? sessions.get(body.sessionId) : null;
+    if (!entry) {
+      return res.status(404).json({ error: 'session_not_found', message: 'Calibration session expired.' });
+    }
+    entry.lastActiveAt = clock();
+    const { session } = entry;
+    const undone = undoLastVote(store, session);
+    if (!undone) {
+      return res.status(400).json({ error: 'nothing_to_undo', message: 'Already at Round 1.' });
+    }
+    return res.json({
+      sessionId: body.sessionId,
+      done: false,
+      round: session.round,
+      totalRounds: session.totalRounds,
+      calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
+      canUndo: session.votes.length > 0,
+      poolSize: session.candidateIndices.length,
+      pair: getPublicPair(store, session),
+    });
+  });
+
+  router.post('/solo/action', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const entry = typeof body.sessionId === 'string' ? sessions.get(body.sessionId) : null;
+    if (!entry) {
+      return res.status(404).json({ error: 'session_not_found', message: 'Calibration session expired.' });
+    }
+    const movieId = Number(body.movieId);
+    const action = body.action;
+    if (!Number.isFinite(movieId) || (action !== 'mark_seen' && action !== 'not_tonight')) {
+      return res.status(400).json({ error: 'bad_request', message: 'Invalid action or movieId.' });
+    }
+
+    entry.lastActiveAt = clock();
+    const { session } = entry;
+
+    if (action === 'mark_seen') {
+      session.seenIds.add(movieId);
+    } else if (action === 'not_tonight') {
+      session.rejectedIds.add(movieId);
+      const vec = store.getVectorById(movieId);
+      if (vec) {
+        // Gentle negative nudge away from a "not tonight" reroll.
+        applyPairwiseUpdate(session.u, vec, vec, {
+          outcome: 'neither',
+          neitherEta: 0.08,
+          lambda: 0.01,
+        });
+      }
+    }
+
+    const recommendations = recommendTopK(store, session, 3);
+    return res.json({
+      sessionId: body.sessionId,
+      recommendations,
+    });
+  });
+
+  router.close = () => {
+    clearInterval(sweeper);
+    sessions.clear();
+  };
+
+  return router;
+}

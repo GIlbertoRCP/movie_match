@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
-import { Check, Copy, Crown, LogOut, Play, Share2, Loader2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Check, Copy, Crown, LogOut, Play, Share2, Loader2, Upload } from 'lucide-react';
 import ThemeToggle from '../ThemeToggle';
+import ContextBar from '../ContextBar';
 import { useGame } from '../../game/GameContext';
 import { errorMessage } from '../../game/errors';
-import { primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
-
-const ROUND_OPTIONS = [5, 10, 15];
+import { inputClass, primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
 
 export function shareLink(code) {
   const url = new URL(window.location.href);
@@ -14,44 +13,50 @@ export function shareLink(code) {
   return url.toString();
 }
 
-export function RoundCountPicker({ value, onChange }) {
-  return (
-    <fieldset className="flex items-center justify-between gap-3">
-      <legend className="sr-only">Number of rounds</legend>
-      <span className={`text-sm ${mutedText}`} aria-hidden="true">
-        Rounds
-      </span>
-      <div className="flex rounded-xl border border-stone-300 p-1 dark:border-stone-700">
-        {ROUND_OPTIONS.map((n) => (
-          <label
-            key={n}
-            className={`cursor-pointer rounded-lg px-4 py-1.5 text-sm tabular-nums transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-stone-500 ${
-              value === n
-                ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                : 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60'
-            }`}
-          >
-            <input type="radio" name="rounds" value={n} checked={value === n} onChange={() => onChange(n)} className="sr-only" />
-            {n}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-export default function Lobby() {
-  const { room, me, startGame, leave } = useGame();
-  const [rounds, setRounds] = useState(10);
+export default function Lobby({ meta }) {
+  const { room, me, setRoomFilters, mergeRoomWatchlist, startCalibration, leave } = useGame();
+  const [watchlistInfo, setWatchlistInfo] = useState(null);
+  const [guestWatchlistText, setGuestWatchlistText] = useState('');
+  const [guestMergeStatus, setGuestMergeStatus] = useState(null);
+  const [merging, setMerging] = useState(false);
+  const guestFileRef = useRef(null);
   const [copied, setCopied] = useState(null); // 'link' | 'code'
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(null);
 
   const isHost = me?.isHost;
   const host = room.players.find((p) => p.isHost);
-  const alone = room.players.length === 1;
   const link = shareLink(room.code);
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const combinedWatchlistCount = room.filters?.watchlistIds?.length ?? 0;
+
+  async function handleMergeGuestWatchlist(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return;
+    setMerging(true);
+    setGuestMergeStatus(null);
+    const reply = await mergeRoomWatchlist({ text: trimmed });
+    setMerging(false);
+    if (reply.ok) {
+      setGuestWatchlistText('');
+      setGuestMergeStatus(
+        reply.added > 0
+          ? `Added ${reply.added} film${reply.added === 1 ? '' : 's'} to the combined watchlist (${reply.totalWatchlist} total).`
+          : `Matched ${reply.matchedCount} of ${reply.totalInput} (already in combined list).`
+      );
+    } else {
+      setGuestMergeStatus(errorMessage(reply.error));
+    }
+  }
+
+  function handleGuestFile(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => handleMergeGuestWatchlist(String(reader.result || ''));
+    reader.readAsText(file);
+    event.target.value = '';
+  }
 
   async function copy(kind, text) {
     try {
@@ -65,16 +70,28 @@ export default function Lobby() {
 
   async function share() {
     try {
-      await navigator.share({ title: 'Movie Match', text: `Join my Movie Match room: ${room.code}`, url: link });
+      await navigator.share({
+        title: 'Movie Match',
+        text: `Join my Movie Match consensus room: ${room.code}`,
+        url: link,
+      });
     } catch {
-      // Dismissed share sheet: nothing to do.
+      // Dismissed share sheet.
     }
+  }
+
+  async function handleFilterChange(nextFilters) {
+    setError(null);
+    await setRoomFilters(nextFilters);
   }
 
   async function start() {
     setStarting(true);
     setError(null);
-    const reply = await startGame(rounds);
+    const reply = await startCalibration({
+      totalRounds: room.filters?.totalRounds || room.totalRounds || 6,
+      filters: room.filters,
+    });
     setStarting(false);
     if (!reply.ok) setError(reply.error);
   }
@@ -89,16 +106,21 @@ export default function Lobby() {
         <ThemeToggle />
       </header>
 
-      <main className="flex-1 flex justify-center px-4 pb-10 pt-6 sm:pt-12">
-        <div className="w-full max-w-sm">
+      <main className="flex-1 flex justify-center px-4 pb-10 pt-6 sm:pt-10">
+        <div className="w-full max-w-lg space-y-8">
           <section className="text-center" aria-labelledby="room-code-heading">
             <h1 id="room-code-heading" className="sr-only">
               Room {room.code}
             </h1>
-            <p className="font-serif text-7xl leading-none tracking-[0.12em] text-stone-900 dark:text-stone-50 tabular-nums" aria-hidden="true">
+            <p
+              className="font-serif text-7xl leading-none tracking-[0.12em] text-stone-900 dark:text-stone-50 tabular-nums"
+              aria-hidden="true"
+            >
               {room.code}
             </p>
-            <p className={`mt-3 text-sm ${mutedText}`}>Friends join with this code.</p>
+            <p className={`mt-3 text-sm ${mutedText}`}>
+              Share this code so everyone can calibrate in parallel on their own phone.
+            </p>
             <div className="mt-5 flex justify-center gap-2">
               {canNativeShare ? (
                 <button type="button" onClick={share} className={secondaryButton}>
@@ -106,34 +128,60 @@ export default function Lobby() {
                   Share invite
                 </button>
               ) : (
-                <button type="button" onClick={() => copy('link', link)} className={secondaryButton}>
-                  {copied === 'link' ? <Check size={18} aria-hidden="true" /> : <Share2 size={18} aria-hidden="true" />}
+                <button
+                  type="button"
+                  onClick={() => copy('link', link)}
+                  className={secondaryButton}
+                >
+                  {copied === 'link' ? (
+                    <Check size={18} aria-hidden="true" />
+                  ) : (
+                    <Share2 size={18} aria-hidden="true" />
+                  )}
                   {copied === 'link' ? 'Link copied' : 'Copy invite link'}
                 </button>
               )}
-              <button type="button" onClick={() => copy('code', room.code)} className={secondaryButton} aria-label="Copy room code">
-                {copied === 'code' ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
+              <button
+                type="button"
+                onClick={() => copy('code', room.code)}
+                className={secondaryButton}
+                aria-label="Copy room code"
+              >
+                {copied === 'code' ? (
+                  <Check size={18} aria-hidden="true" />
+                ) : (
+                  <Copy size={18} aria-hidden="true" />
+                )}
               </button>
             </div>
-            <p className="sr-only" role="status">
-              {copied ? `${copied === 'link' ? 'Invite link' : 'Room code'} copied` : ''}
-            </p>
           </section>
 
-          <section className="mt-12" aria-labelledby="players-heading">
+          <section aria-labelledby="players-heading">
             <div className="flex items-baseline justify-between">
-              <h2 id="players-heading" className="text-2xl text-stone-900 dark:text-stone-50">
-                Players
+              <h2 id="players-heading" className="font-serif text-2xl text-stone-900 dark:text-stone-50">
+                Watching together
               </h2>
-              <span className={`text-sm tabular-nums ${mutedText}`}>{room.players.length} of 8</span>
+              <span className={`text-sm tabular-nums ${mutedText}`}>
+                {room.players.length} of 8
+                {room.poolSize ? ` · ${room.poolSize.toLocaleString()} films in pool` : ''}
+              </span>
             </div>
             <ul className="mt-3 divide-y divide-stone-200 border-y border-stone-200 dark:divide-stone-800 dark:border-stone-800">
               {room.players.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 py-3">
-                  <span className="grid h-8 w-8 place-items-center rounded-full bg-stone-200 text-sm font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-200" aria-hidden="true">
+                  <span
+                    className="grid h-8 w-8 place-items-center rounded-full bg-stone-200 text-sm font-semibold text-stone-700 dark:bg-stone-800 dark:text-stone-200"
+                    aria-hidden="true"
+                  >
                     {p.name.charAt(0).toUpperCase()}
                   </span>
-                  <span className={`flex-1 ${p.connected ? 'text-stone-900 dark:text-stone-100' : 'text-stone-600 dark:text-stone-400'}`}>
+                  <span
+                    className={`flex-1 ${
+                      p.connected
+                        ? 'text-stone-900 dark:text-stone-100'
+                        : 'text-stone-600 dark:text-stone-400'
+                    }`}
+                  >
                     {p.name}
                     {p.id === room.you && <span className={`ml-1.5 text-sm ${mutedText}`}>(you)</span>}
                     {!p.connected && <span className={`ml-1.5 text-sm ${mutedText}`}>away</span>}
@@ -149,28 +197,108 @@ export default function Lobby() {
             </ul>
           </section>
 
-          <section className="mt-10 space-y-4" aria-label="Start">
+          {isHost ? (
+            <section
+              aria-label="Room filters"
+              className="rounded-2xl border border-stone-200 bg-white/40 p-4 dark:border-stone-800 dark:bg-stone-900/30"
+            >
+              <ContextBar
+                meta={meta}
+                filters={room.filters || {}}
+                onChangeFilters={handleFilterChange}
+                watchlistInfo={watchlistInfo}
+                onWatchlistChange={setWatchlistInfo}
+                poolSize={room.poolSize}
+                compact
+              />
+            </section>
+          ) : (
+            <section
+              aria-label="Combined watchlist"
+              className="rounded-2xl border border-stone-200 bg-white/40 p-4 space-y-3 dark:border-stone-800 dark:bg-stone-900/30"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-medium text-stone-900 dark:text-stone-100">
+                    Contribute to the room&apos;s watchlist
+                  </h2>
+                  <p className={`text-xs ${mutedText}`}>
+                    {combinedWatchlistCount > 0
+                      ? `Combined watchlist currently has ${combinedWatchlistCount} films.`
+                      : 'Optional: merge your Letterboxd CSV or pasted titles into the shared pool.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => guestFileRef.current?.click()}
+                  className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                >
+                  <Upload size={14} aria-hidden="true" />
+                  Upload CSV
+                </button>
+                <input
+                  ref={guestFileRef}
+                  type="file"
+                  accept=".csv,.txt,text/csv,text/plain"
+                  onChange={handleGuestFile}
+                  className="sr-only"
+                />
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={guestWatchlistText}
+                  onChange={(e) => setGuestWatchlistText(e.target.value)}
+                  placeholder="Paste titles (comma-separated)…"
+                  className={`${inputClass} py-2 text-sm`}
+                />
+                <button
+                  type="button"
+                  disabled={!guestWatchlistText.trim() || merging}
+                  onClick={() => handleMergeGuestWatchlist(guestWatchlistText)}
+                  className={`${secondaryButton} shrink-0 py-2 px-3 text-xs cursor-pointer`}
+                >
+                  {merging ? 'Adding…' : 'Merge'}
+                </button>
+              </div>
+              {guestMergeStatus && (
+                <p role="status" className={`text-xs ${mutedText}`}>
+                  {guestMergeStatus}
+                </p>
+              )}
+            </section>
+          )}
+
+          <section className="space-y-3" aria-label="Start calibration">
             {isHost ? (
               <>
-                <RoundCountPicker value={rounds} onChange={setRounds} />
-                <button type="button" onClick={start} disabled={starting} className={`${primaryButton} w-full`}>
+                <button
+                  type="button"
+                  onClick={start}
+                  disabled={starting}
+                  className={`${primaryButton} w-full cursor-pointer`}
+                >
                   {starting ? (
                     <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                   ) : (
                     <Play size={18} aria-hidden="true" />
                   )}
-                  {starting ? 'Starting…' : alone ? 'Start playing solo' : 'Start the game'}
+                  {starting ? 'Starting calibration…' : 'Start parallel calibration'}
                 </button>
-                <p className={`text-center text-sm ${mutedText}`}>
-                  {alone ? 'Friends can join with the code until you start.' : 'Everyone here plays from their own phone.'}
+                <p className={`text-center text-xs ${mutedText}`}>
+                  Each player gets {room.filters?.totalRounds || room.totalRounds || 6} quick pairwise picks — no waiting for turns.
                 </p>
               </>
             ) : (
-              <p className={`text-center ${mutedText}`}>Waiting for {host?.name ?? 'the host'} to start the game…</p>
+              <p className={`text-center text-sm ${mutedText}`}>
+                Waiting for {host?.name ?? 'the host'} to start calibration…
+              </p>
             )}
-            <p role="alert" className="min-h-[1.25rem] text-center text-sm text-stone-700 dark:text-stone-300">
-              {error ? errorMessage(error) : ''}
-            </p>
+            {error && (
+              <p role="alert" className="text-center text-sm text-stone-700 dark:text-stone-300">
+                {errorMessage(error)}
+              </p>
+            )}
           </section>
         </div>
       </main>
