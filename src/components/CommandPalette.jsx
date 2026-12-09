@@ -79,8 +79,8 @@ export default function CommandPalette({
       {
         id: 'stage',
         group: 'Navigate',
-        label: 'Enter 3D Cinema Stage',
-        hint: 'Full-viewport 3,772-film taste nebula',
+        label: 'Open 3D IMAX Poster Vault',
+        hint: 'Spin real movie posters in 3D, spotlight moods & seed',
         icon: Compass,
         run: () => onSelectAction('stage'),
       },

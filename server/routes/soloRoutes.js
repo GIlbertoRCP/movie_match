@@ -23,7 +23,7 @@ import {
 } from '../engine/preference.js';
 import { applyAxisSteer, findDoubleFeature } from '../engine/axes.js';
 import { buildNebulaProjection } from '../engine/nebula.js';
-import { MOOD_PRESETS, toPublicMovie } from '../engine/vectorStore.js';
+import { MOOD_PRESETS, dotFlat, sharesFranchise, toPublicMovie } from '../engine/vectorStore.js';
 import { resolveWatchlist } from '../engine/watchlist.js';
 
 const SESSION_TTL_MS = 30 * 60 * 1_000;
@@ -92,6 +92,87 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
     }
     res.set('Cache-Control', 'public, max-age=300');
     res.json(cachedNebula);
+  });
+
+  // Curated 32-film flagship lineup for the Curved 3D IMAX Poster Vault.
+  // Balanced evenly across all 7 moods with franchise deduplication and multi-mood tags.
+  let cachedVault = null;
+  router.get('/catalog/vault', (req, res) => {
+    if (!cachedVault) {
+      const target = 32;
+      const picked = [];
+      const pickedIds = new Set();
+      const moodPools = MOOD_PRESETS.map((preset) => ({
+        preset,
+        vec: store.getMoodVector(preset.id),
+        candidates: store.getMoodShowcaseMovies(preset.id, 10),
+      }));
+
+      // Round-robin pick across all 7 moods so the cylinder has rich visual rhythm
+      let round = 0;
+      while (picked.length < target && round < 10) {
+        let addedAny = false;
+        for (const mp of moodPools) {
+          if (picked.length >= target) break;
+          const cand = mp.candidates[round];
+          if (!cand || !cand.posterPath || pickedIds.has(cand.id)) continue;
+          if (picked.some((p) => sharesFranchise(p.movie, cand))) continue;
+          pickedIds.add(cand.id);
+          picked.push({ movie: cand, primaryMood: mp.preset.id });
+          addedAny = true;
+        }
+        if (!addedAny && round > 5) break;
+        round++;
+      }
+
+      // Fill any remaining slots with highest-fame distinct flagship films
+      if (picked.length < target) {
+        const ordered = store.movies
+          .map((m, idx) => ({ m, score: store.fameScores[idx] }))
+          .filter(({ m }) => m.posterPath && !pickedIds.has(m.id))
+          .sort((a, b) => b.score - a.score);
+        for (const { m } of ordered) {
+          if (picked.length >= target) break;
+          if (picked.some((p) => sharesFranchise(p.movie, m))) continue;
+          pickedIds.add(m.id);
+          picked.push({ movie: m, primaryMood: 'prestige' });
+        }
+      }
+
+      const films = picked.map(({ movie, primaryMood }) => {
+        const idx = store.getIndexById(movie.id);
+        const moodIds = new Set([primaryMood]);
+        if (idx >= 0) {
+          const scoredMoods = moodPools
+            .filter((mp) => mp.vec)
+            .map((mp) => {
+              let sim = dotFlat(store.vectors, idx * store.dim, mp.vec, store.dim);
+              if (mp.preset.id === 'international' && movie.language && movie.language !== 'en') {
+                sim += 0.16;
+              }
+              return { id: mp.preset.id, sim };
+            })
+            .sort((a, b) => b.sim - a.sim);
+          for (const sm of scoredMoods.slice(0, 2)) {
+            if (sm.sim > 0.12) moodIds.add(sm.id);
+          }
+          if (movie.language && movie.language !== 'en') moodIds.add('international');
+        }
+        return {
+          ...toPublicMovie(movie),
+          primaryMood,
+          moodIds: [...moodIds],
+        };
+      });
+
+      cachedVault = {
+        count: films.length,
+        catalogCount: store.count,
+        films,
+      };
+    }
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(cachedVault);
   });
 
   // Curated poster showcase for the HomeScreen cinema triptych (optionally tailored to a mood).

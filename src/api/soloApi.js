@@ -56,6 +56,10 @@ export function fetchCatalogNebula() {
   return request('/catalog/nebula');
 }
 
+export function fetchCatalogVault() {
+  return request('/catalog/vault');
+}
+
 export function parseWatchlist(text) {
   return request('/watchlist/parse', {
     method: 'POST',

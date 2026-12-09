@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Film, Loader2, Sparkles, Trophy, Tv, Users } from 'lucide-react';
-import CinemaStage3D from './CinemaStage3D';
 import QrCode from './QrCode';
 import GroupChemistryCard from './GroupChemistryCard';
 import { useGame } from '../game/useGame';
@@ -17,7 +16,7 @@ function joinLinkFor(code) {
 // Read-only display over the 3D Taste Nebula backdrop: shows giant QR in Lobby,
 // live circular player progress rings during Calibration/Showdown, and a theatrical
 // Feature Presentation + Overlaid Taste Constellation marquee on Consensus!
-export default function BigScreenTV({ code, nebula = null, onExit }) {
+export default function BigScreenTV({ code, onExit }) {
   const { room, connected, spectateRoom } = useGame();
   const [error, setError] = useState(null);
   const reduced = useReducedMotion();
@@ -38,20 +37,28 @@ export default function BigScreenTV({ code, nebula = null, onExit }) {
   const phase = room?.phase || 'lobby';
   const hero = room?.consensus?.recommendations?.[0] || null;
   const champ = room?.showdown?.champion || null;
+  const backdropSrc = champ?.backdropUrl || hero?.movie?.backdropUrl || null;
 
   return (
     <div className="relative min-h-dvh w-screen overflow-hidden bg-[#0B0A09] text-stone-100 flex flex-col">
-      {/* Subtle living 3D Taste Nebula Backdrop */}
-      <CinemaStage3D
-        nebula={nebula}
-        chapterIndex={phase === 'consensus' ? 4 : phase === 'lobby' ? 2 : 1}
-        interactiveStars={false}
-        reducedMotion={Boolean(reduced)}
-      />
+      {/* Lush Obsidian + Warm Tungsten Projection Backdrop (plus winning film still on reveal) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-10 bg-[#0B0A09]/72 backdrop-blur-[2px]"
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 75% 50% at 50% -10%, rgba(229, 154, 77, 0.16) 0%, transparent 65%), radial-gradient(ellipse 60% 50% at 85% 85%, rgba(224, 90, 71, 0.08) 0%, transparent 65%), #0B0A09',
+        }}
       />
+      {backdropSrc && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <img
+            src={backdropSrc}
+            alt=""
+            className="h-full w-full scale-110 object-cover blur-3xl opacity-[0.18]"
+          />
+        </div>
+      )}
 
       {/* Top TV Header Bar */}
       <header className="relative z-20 flex items-center justify-between px-8 pt-6">

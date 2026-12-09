@@ -166,10 +166,14 @@ describe('Solo REST API integration', () => {
     expect(seeded.totalRounds).toBe(10);
     expect(seeded.tasteSignal.fingerprint).toHaveLength(6);
 
-    // 3D Taste Nebula PCA endpoint
+    // 3D Taste Nebula & Curved 3D Poster Vault endpoints
     const nebula = await fetch(`${baseUrl}/api/catalog/nebula`).then((r) => r.json());
     expect(nebula.points.length).toBeGreaterThan(20);
     expect(nebula.clusters.length).toBeGreaterThanOrEqual(5);
+
+    const vault = await fetch(`${baseUrl}/api/catalog/vault`).then((r) => r.json());
+    expect(vault.films.length).toBeGreaterThanOrEqual(24);
+    expect(vault.films[0].moodIds.length).toBeGreaterThan(0);
 
     // Async 48h Watch Party create -> start -> vote -> live consensus + chemistry
     const party = await fetch(`${baseUrl}/api/party/create`, {

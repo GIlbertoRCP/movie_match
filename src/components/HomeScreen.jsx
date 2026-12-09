@@ -246,10 +246,10 @@ export default function HomeScreen({
               type="button"
               onClick={onOpenStage}
               className={`${quietButton} cursor-pointer`}
-              title="Open 3D Cinema Stage & Taste Nebula"
+              title="Open Curved 3D IMAX Poster Vault"
             >
               <Compass size={15} className="text-tungsten" aria-hidden="true" />
-              <span className="hidden md:inline">3D Stage</span>
+              <span className="hidden md:inline">3D Vault</span>
             </button>
           )}
           {onOpenCmdK && (

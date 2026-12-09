@@ -7,7 +7,7 @@ import { useVisualViewport } from '../../game/useVisualViewport';
 import {
   createAsyncParty,
   extendSoloSession,
-  fetchCatalogNebula,
+  fetchCatalogVault,
   fetchDoubleFeature,
   fetchPoolCount,
   fetchProviders,
@@ -92,11 +92,11 @@ export default function GameScreens() {
   const reduced = useReducedMotion();
   const { theme, toggleTheme } = useTheme();
 
-  // Wave 1-3: 3D Cinema Stage landing, 3,772-film Nebula, Cmd+K, Async Party & Big-Screen TV
+  // Wave 1-3: Curved 3D IMAX Poster Vault, Cmd+K, Async Party & Big-Screen TV
   const [tvCode, setTvCode] = useState(tvCodeFromUrl);
   const [partyCode, setPartyCode] = useState(partyCodeFromUrl);
   const [stageOpen, setStageOpen] = useState(() => !roomCodeFromUrl() && !tvCodeFromUrl() && !partyCodeFromUrl());
-  const [nebula, setNebula] = useState(null);
+  const [vaultFilms, setVaultFilms] = useState([]);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
   const [openDrawerOnHome, setOpenDrawerOnHome] = useState(false);
@@ -171,12 +171,12 @@ export default function GameScreens() {
     };
   }, [region]);
 
-  // Fetch the 3D PCA Taste Nebula once for the 3D Cinema Stage & Big-Screen TV mode.
+  // Fetch curated 32-film lineup for the Curved 3D IMAX Poster Vault.
   useEffect(() => {
     let active = true;
-    fetchCatalogNebula()
+    fetchCatalogVault()
       .then((data) => {
-        if (active && data?.points) setNebula(data);
+        if (active && Array.isArray(data?.films)) setVaultFilms(data.films);
       })
       .catch(() => {});
     return () => {
@@ -391,46 +391,59 @@ export default function GameScreens() {
     [reduced, archiveProgramme]
   );
 
-  const handleStartSolo = useCallback(async () => {
-    setSoloBusy(true);
-    setSoloError(null);
-    try {
-      const targetRounds = format === 'deep' ? 10 : filters.totalRounds || 6;
-      const res = await startSoloCalibration({
-        filters: { ...filters, region },
-        moodPreset: filters.moodPreset,
-        totalRounds: targetRounds,
-        seenIds,
-        seedMovieId: seedMovie?.id ?? null,
-        likedHistoryIds,
-      });
-      setBracket(null);
-      setSolo(res);
-      if (res.done) triggerRevealIfNeeded(res);
-    } catch (err) {
-      setSoloError(err.code || err.message || 'bad_request');
-    } finally {
-      setSoloBusy(false);
-    }
-  }, [filters, format, region, seenIds, seedMovie, likedHistoryIds, triggerRevealIfNeeded]);
+  const handleStartSolo = useCallback(
+    async (overrides = {}) => {
+      setSoloBusy(true);
+      setSoloError(null);
+      try {
+        const effectiveMood =
+          overrides.moodPreset !== undefined ? overrides.moodPreset : filters.moodPreset;
+        const effectiveSeed =
+          overrides.seedMovie !== undefined ? overrides.seedMovie : seedMovie;
+        const targetRounds =
+          overrides.totalRounds || (format === 'deep' ? 10 : filters.totalRounds || 6);
+        const res = await startSoloCalibration({
+          filters: { ...filters, moodPreset: effectiveMood, region },
+          moodPreset: effectiveMood,
+          totalRounds: targetRounds,
+          seenIds,
+          seedMovieId: effectiveSeed?.id ?? null,
+          likedHistoryIds,
+        });
+        setBracket(null);
+        setSolo(res);
+        if (res.done) triggerRevealIfNeeded(res);
+      } catch (err) {
+        setSoloError(err.code || err.message || 'bad_request');
+      } finally {
+        setSoloBusy(false);
+      }
+    },
+    [filters, format, region, seenIds, seedMovie, likedHistoryIds, triggerRevealIfNeeded]
+  );
 
-  const handleStartBracket = useCallback(async () => {
-    setSoloBusy(true);
-    setSoloError(null);
-    try {
-      const res = await startBracket({
-        filters: { ...filters, region },
-        moodPreset: filters.moodPreset,
-        seenIds,
-      });
-      setSolo(null);
-      setBracket(res);
-    } catch (err) {
-      setSoloError(err.code || err.message || 'bad_request');
-    } finally {
-      setSoloBusy(false);
-    }
-  }, [filters, region, seenIds]);
+  const handleStartBracket = useCallback(
+    async (overrides = {}) => {
+      setSoloBusy(true);
+      setSoloError(null);
+      try {
+        const effectiveMood =
+          overrides.moodPreset !== undefined ? overrides.moodPreset : filters.moodPreset;
+        const res = await startBracket({
+          filters: { ...filters, moodPreset: effectiveMood, region },
+          moodPreset: effectiveMood,
+          seenIds,
+        });
+        setSolo(null);
+        setBracket(res);
+      } catch (err) {
+        setSoloError(err.code || err.message || 'bad_request');
+      } finally {
+        setSoloBusy(false);
+      }
+    },
+    [filters, region, seenIds]
+  );
 
   const handleStartSavedList = useCallback(
     async (savedMovieIds) => {
@@ -653,19 +666,24 @@ export default function GameScreens() {
       if (opts.moodPreset !== undefined) {
         setFilters((prev) => ({ ...prev, moodPreset: opts.moodPreset }));
       }
-      if (opts.seedMovie) {
+      if (opts.seedMovie !== undefined) {
         setSeedMovie(opts.seedMovie);
       }
-      if (action === 'multiplayer') {
+      if (action === 'start_solo') {
+        handleStartSolo({
+          moodPreset: opts.moodPreset,
+          seedMovie: opts.seedMovie,
+        });
+      } else if (action === 'multiplayer') {
         setOpenMultiOnHome(true);
       } else if (action === 'bracket') {
         setFormat('bracket');
-        handleStartBracket();
+        handleStartBracket({ moodPreset: opts.moodPreset });
       } else {
         setOpenMultiOnHome(false);
       }
     },
-    [handleStartBracket]
+    [handleStartSolo, handleStartBracket]
   );
 
   const handleCmdKAction = useCallback(
@@ -751,7 +769,7 @@ export default function GameScreens() {
 
   // --- Big-Screen Living-Room TV Spectator Mode (?tv=CODE) ---
   if (tvCode) {
-    return <BigScreenTV code={tvCode} nebula={nebula} onExit={handleExitPartyOrTv} />;
+    return <BigScreenTV code={tvCode} onExit={handleExitPartyOrTv} />;
   }
 
   // --- Async 48h Watch Party Link (?party=CODE) ---
@@ -995,13 +1013,13 @@ export default function GameScreens() {
     );
   }
 
-  // --- Full-Viewport 3D Cinema Stage Initial Screen (00 · STAGE) ---
+  // --- Full-Viewport Curved 3D IMAX Poster Vault Opening Screen ---
   if (stageOpen && !solo && !bracket) {
     return (
       <>
         <CinemaLanding
-          nebula={nebula}
-          catalogCount={meta?.catalogCount || nebula?.count || 3772}
+          vaultFilms={vaultFilms}
+          catalogCount={meta?.catalogCount || 3772}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
           onOpenCmdK={() => setCmdkOpen(true)}

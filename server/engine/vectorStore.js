@@ -335,7 +335,7 @@ export function createVectorStore({
     // Prefer distinct flagship posters across moods so every mood card feels visually unique.
     const chosen = [];
     for (const cand of scoredMatches) {
-      if (chosen.length >= 6) break;
+      if (chosen.length >= 10) break;
       const id = movies[cand.i].id;
       if (chosen.length < 2 && usedMoodPosters.has(id) && scoredMatches.length > 10) continue;
       chosen.push(cand.i);
