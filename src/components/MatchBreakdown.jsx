@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Compass,
   Copy,
+  Download,
   ExternalLink,
   EyeOff,
   Film,
@@ -14,7 +15,9 @@ import {
   Play,
   Plus,
   RefreshCw,
+  ShieldBan,
   SlidersHorizontal,
+  Star,
   X,
 } from 'lucide-react';
 import { fetchMovieTrailer, fetchMovieWatchLink } from '../api/soloApi';
@@ -301,6 +304,9 @@ function ActionRow({
   onReroll,
   onMoreLikeThis,
   onDoubleFeature,
+  onGoldenVeto,
+  onBoostStar,
+  myFinalistVote = null,
   compact = false,
 }) {
   const pad = compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2';
@@ -395,6 +401,36 @@ function ActionRow({
           Double feature
         </button>
       )}
+
+      {onBoostStar && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onBoostStar(movie.id)}
+          className={`inline-flex items-center gap-1 rounded-full ${pad} text-xs font-medium transition-colors cursor-pointer ${
+            myFinalistVote?.boostId === movie.id
+              ? 'bg-tungsten-soft border border-tungsten text-tungsten'
+              : 'text-stone-600 hover:bg-stone-200/70 dark:text-stone-400 dark:hover:bg-stone-800/70'
+          }`}
+          title="Spend your 1 Boost Star to lift this contender"
+        >
+          <Star size={12} aria-hidden="true" />
+          {myFinalistVote?.boostId === movie.id ? 'Boosted' : 'Boost'}
+        </button>
+      )}
+
+      {onGoldenVeto && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onGoldenVeto(movie.id)}
+          className={`${quietButton} ${pad} text-xs cursor-pointer hover:text-red-500`}
+          title="Use your 1 secret Golden Veto to eliminate this film"
+        >
+          <ShieldBan size={12} aria-hidden="true" />
+          Golden Veto
+        </button>
+      )}
     </div>
   );
 }
@@ -417,6 +453,10 @@ export default function MatchBreakdown({
   onReroll,
   onToggleSave,
   onMoreLikeThis = null,
+  onGoldenVeto = null,
+  onBoostStar = null,
+  myFinalistVote = null,
+  onExportTicket = null,
   // Optional multiplayer consensus props
   isMultiplayer = false,
   you = null,
@@ -759,6 +799,9 @@ export default function MatchBreakdown({
                   onReroll={onReroll}
                   onMoreLikeThis={onMoreLikeThis}
                   onDoubleFeature={onFetchDoubleFeature ? handleOpenDoubleFeature : null}
+                  onGoldenVeto={onGoldenVeto}
+                  onBoostStar={onBoostStar}
+                  myFinalistVote={myFinalistVote}
                 />
 
                 {openTrailerId === heroMovie.id && (
@@ -931,6 +974,9 @@ export default function MatchBreakdown({
                         onReroll={onReroll}
                         onMoreLikeThis={onMoreLikeThis}
                         onDoubleFeature={onFetchDoubleFeature ? handleOpenDoubleFeature : null}
+                        onGoldenVeto={onGoldenVeto}
+                        onBoostStar={onBoostStar}
+                        myFinalistVote={myFinalistVote}
                         compact
                       />
 
@@ -967,6 +1013,16 @@ export default function MatchBreakdown({
               {copiedSummary ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
               {copiedSummary ? 'Copied top 3 picks' : 'Copy tonight’s top 3 picks'}
             </button>
+            {onExportTicket && (
+              <button
+                type="button"
+                onClick={onExportTicket}
+                className={`${quietButton} text-xs text-tungsten cursor-pointer`}
+              >
+                <Download size={14} aria-hidden="true" />
+                Save 1200×675 PNG Ticket
+              </button>
+            )}
           </div>
 
           {recapOpen && voteHistory.length > 0 && (

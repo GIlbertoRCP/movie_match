@@ -6,8 +6,20 @@
 //   - 'egalitarian' (No Vetoes): Max-Min — maximizes the worst-off player's score.
 //   - 'wildcard'    (Highest Peak): rewards passionate favorites blended with mean.
 
-import { dotPairFlat, sharesFranchise, toPublicMovie } from './vectorStore.js';
+import { dotPairFlat, l2Normalize, sharesFranchise, toPublicMovie } from './vectorStore.js';
 import { fameWeightForDiscovery, sigmoid } from './preference.js';
+import { projectTasteFingerprint } from './axes.js';
+
+export const PLAYER_COLORS = [
+  '#E59A4D', // Warm Tungsten
+  '#5CC8E6', // Cyan Projector
+  '#E05A47', // Crimson Velvet
+  '#58D69B', // Emerald Exit
+  '#C06CF2', // Midnight Neon
+  '#F2D06B', // Marquee Gold
+  '#FF8FB1', // Rose Print
+  '#8FB8FF', // Cobalt Reel
+];
 
 export const CONSENSUS_MODES = {
   NASH: 'nash',
@@ -50,53 +62,164 @@ export function normalizePlayerScores(rawDots) {
 }
 
 // Pure aggregation functions over per-player normalized scores s_i in [0, 1].
-export function scoreNash(playerUtilities, epsilon = DEFAULT_EPSILON) {
+// Optional `weights` array supports per-player Spotlight / Birthday Pick weighting.
+export function scoreNash(playerUtilities, epsilon = DEFAULT_EPSILON, weights = null) {
   const n = playerUtilities.length;
   if (n === 0) return 0;
-  // Geometric mean of (s_i + eps) is strictly monotonic with the product
-  // Π(s_i + eps) while staying in [0, 1 + eps] for any group size N.
   let logSum = 0;
+  let wSum = 0;
   for (let i = 0; i < n; i++) {
-    logSum += Math.log(Math.max(0, playerUtilities[i]) + epsilon);
+    const w = weights ? weights[i] : 1;
+    logSum += w * Math.log(Math.max(0, playerUtilities[i]) + epsilon);
+    wSum += w;
   }
-  return Math.exp(logSum / n) - epsilon;
+  return Math.exp(logSum / Math.max(1e-6, wSum)) - epsilon;
 }
 
-export function scoreEgalitarian(playerUtilities) {
+export function scoreEgalitarian(playerUtilities, weights = null) {
   const n = playerUtilities.length;
   if (n === 0) return 0;
   let minVal = Infinity;
   let sum = 0;
+  let wSum = 0;
   for (let i = 0; i < n; i++) {
+    const w = weights ? weights[i] : 1;
     if (playerUtilities[i] < minVal) minVal = playerUtilities[i];
-    sum += playerUtilities[i];
+    sum += w * playerUtilities[i];
+    wSum += w;
   }
-  // Primary objective: worst-off player; gentle mean tie-breaker.
-  return minVal + 0.05 * (sum / n);
+  return minVal + 0.08 * (sum / Math.max(1e-6, wSum));
 }
 
-export function scoreWildcard(playerUtilities) {
+export function scoreWildcard(playerUtilities, weights = null) {
   const n = playerUtilities.length;
   if (n === 0) return 0;
   let maxVal = -Infinity;
   let sum = 0;
+  let wSum = 0;
   for (let i = 0; i < n; i++) {
+    const w = weights ? weights[i] : 1;
     if (playerUtilities[i] > maxVal) maxVal = playerUtilities[i];
-    sum += playerUtilities[i];
+    sum += w * playerUtilities[i];
+    wSum += w;
   }
-  return 0.65 * maxVal + 0.35 * (sum / n);
+  return 0.65 * maxVal + 0.35 * (sum / Math.max(1e-6, wSum));
 }
 
-export function aggregateScores(playerUtilities, mode = CONSENSUS_MODES.NASH, epsilon = DEFAULT_EPSILON) {
+export function aggregateScores(
+  playerUtilities,
+  mode = CONSENSUS_MODES.NASH,
+  epsilon = DEFAULT_EPSILON,
+  weights = null
+) {
   switch (mode) {
     case CONSENSUS_MODES.EGALITARIAN:
-      return scoreEgalitarian(playerUtilities);
+      return scoreEgalitarian(playerUtilities, weights);
     case CONSENSUS_MODES.WILDCARD:
-      return scoreWildcard(playerUtilities);
+      return scoreWildcard(playerUtilities, weights);
     case CONSENSUS_MODES.NASH:
     default:
-      return scoreNash(playerUtilities, epsilon);
+      return scoreNash(playerUtilities, epsilon, weights);
   }
+}
+
+// Computes Group Chemistry + Overlaid 6-Axis Taste Fingerprints for N players.
+export function computeGroupChemistry(store, players) {
+  const active = (players || []).filter((p) => p && p.u);
+  if (active.length === 0) {
+    return {
+      playerFingerprints: [],
+      consensusFingerprint: [],
+      avgAlignmentPct: 100,
+      soulmates: null,
+      wildcard: null,
+    };
+  }
+
+  const unitVecs = active.map((p) => l2Normalize(new Float32Array(p.u)));
+  const centroid = new Float32Array(store.dim);
+  for (const v of unitVecs) {
+    for (let d = 0; d < store.dim; d++) centroid[d] += v[d];
+  }
+  l2Normalize(centroid);
+
+  const playerFingerprints = active.map((p, idx) => ({
+    playerId: p.id,
+    name: p.name,
+    color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+    fingerprint: projectTasteFingerprint(p.u, store.axes),
+  }));
+
+  const consensusFingerprint = projectTasteFingerprint(centroid, store.axes);
+
+  if (active.length < 2) {
+    return {
+      playerFingerprints,
+      consensusFingerprint,
+      avgAlignmentPct: 100,
+      soulmates: null,
+      wildcard: null,
+    };
+  }
+
+  const simMatrix = Array.from({ length: active.length }, () => new Float32Array(active.length));
+  let bestPair = null;
+  let bestPairSim = -Infinity;
+  let totalPairs = 0;
+  let totalSimPct = 0;
+
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      let dot = 0;
+      for (let d = 0; d < store.dim; d++) dot += unitVecs[i][d] * unitVecs[j][d];
+      const pct = Math.min(99, Math.max(18, Math.round(54 + 45 * Math.tanh(dot * 1.45))));
+      simMatrix[i][j] = pct;
+      simMatrix[j][i] = pct;
+      totalSimPct += pct;
+      totalPairs++;
+      if (pct > bestPairSim) {
+        bestPairSim = pct;
+        bestPair = {
+          names: [active[i].name, active[j].name],
+          similarityPct: pct,
+        };
+      }
+    }
+  }
+
+  let wildcard = null;
+  if (active.length >= 3) {
+    let worstIdx = 0;
+    let worstAvg = Infinity;
+    for (let i = 0; i < active.length; i++) {
+      let sum = 0;
+      for (let j = 0; j < active.length; j++) {
+        if (i !== j) sum += simMatrix[i][j];
+      }
+      const avg = sum / (active.length - 1);
+      if (avg < worstAvg) {
+        worstAvg = avg;
+        worstIdx = i;
+      }
+    }
+    const fp = playerFingerprints[worstIdx].fingerprint;
+    const topLean = [...fp].sort((a, b) => Math.abs(b.value - 50) - Math.abs(a.value - 50))[0];
+    wildcard = {
+      playerId: active[worstIdx].id,
+      name: active[worstIdx].name,
+      color: playerFingerprints[worstIdx].color,
+      avgAlignmentPct: Math.round(worstAvg),
+      signatureLean: topLean && topLean.lean !== 'Balanced' ? topLean.lean : null,
+    };
+  }
+
+  return {
+    playerFingerprints,
+    consensusFingerprint,
+    avgAlignmentPct: Math.round(totalSimPct / Math.max(1, totalPairs)),
+    soulmates: bestPair,
+    wildcard,
+  };
 }
 
 // Computes top-K group consensus recommendations with per-player compatibility bars.
@@ -107,6 +230,8 @@ export function computeConsensus(
     candidateIndices,
     excludedIds = new Set(),
     mode = CONSENSUS_MODES.NASH,
+    spotlightPlayerId = null,
+    boostCounts = null, // Map<movieId, number> from finalist Boost Stars
     discovery = 'balanced',
     k = 3,
     epsilon = DEFAULT_EPSILON,
@@ -141,6 +266,9 @@ export function computeConsensus(
 
   const nPlayers = activePlayers.length;
   const scratch = new Array(nPlayers);
+  const weights = spotlightPlayerId
+    ? activePlayers.map((p) => (p.id === spotlightPlayerId ? 1.6 : 1.0))
+    : null;
 
   const ranked = new Array(eligible.length);
   for (let i = 0; i < eligible.length; i++) {
@@ -154,11 +282,12 @@ export function computeConsensus(
       sumU += val;
     }
 
-    const baseScore = aggregateScores(scratch, mode, epsilon);
-    // Acclaim tie-breaker scaled by Discovery Dial + gentle penalty if someone voted against it.
+    const baseScore = aggregateScores(scratch, mode, epsilon, weights);
+    // Acclaim tie-breaker scaled by Discovery Dial + gentle penalty if someone voted against it + finalist boosts.
     const acclaimWeight = fameWeightForDiscovery(discovery) * 0.25;
     const loserPenalty = allLosers.has(movies[idx].id) && eligible.length > k + 5 ? -0.04 : 0;
-    const rankScore = baseScore + acclaimWeight * fameScores[idx] + loserPenalty;
+    const boostBonus = boostCounts ? (boostCounts.get(movies[idx].id) || 0) * 0.09 : 0;
+    const rankScore = baseScore + acclaimWeight * fameScores[idx] + loserPenalty + boostBonus;
 
     ranked[i] = {
       idx,
@@ -176,9 +305,9 @@ export function computeConsensus(
   const chosen = [];
   for (const cand of ranked) {
     if (chosen.length >= k) break;
-    const candTitle = movies[cand.idx].title;
+    const candMovie = movies[cand.idx];
     const sameFranchise = chosen.some((prev) =>
-      sharesFranchise(movies[prev.idx].title, candTitle)
+      sharesFranchise(movies[prev.idx], candMovie)
     );
     const tooClose = chosen.some(
       (prev) => dotPairFlat(vectors, prev.idx * dim, cand.idx * dim, dim) > 0.68

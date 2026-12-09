@@ -4,6 +4,7 @@ import { Server } from 'socket.io';
 import cors from 'cors';
 import tmdbRoutes from './routes/tmdbRoutes.js';
 import { createSoloRouter } from './routes/soloRoutes.js';
+import { createPartyRouter } from './routes/partyRoutes.js';
 import { createOriginCheck } from './origins.js';
 import { createRoomManager } from './game/manager.js';
 import { registerGameHandlers } from './game/socket.js';
@@ -33,7 +34,9 @@ export function createGameServer({
   app.use(express.json({ limit: '1mb' })); // allow Letterboxd CSV uploads
 
   const soloRouter = createSoloRouter({ store, localMedia });
+  const partyRouter = createPartyRouter({ store });
   app.use('/api', soloRouter);
+  app.use('/api', partyRouter);
   app.use('/api/tmdb', tmdbRoutes);
   app.get('/api/health', (req, res) => {
     res.json({
@@ -65,6 +68,7 @@ export function createGameServer({
 
   async function close() {
     soloRouter.close();
+    partyRouter.close();
     manager.close();
     await io.close(); // also closes httpServer
   }

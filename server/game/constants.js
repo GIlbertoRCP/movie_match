@@ -1,6 +1,7 @@
 export const PHASES = Object.freeze({
   LOBBY: 'lobby',
   CALIBRATING: 'calibrating',
+  SHOWDOWN: 'showdown',
   CONSENSUS: 'consensus',
 });
 
@@ -12,7 +13,7 @@ export const LIMITS = Object.freeze({
   nameMaxLength: 20,
   minRoundCount: 5,
   defaultRoundCount: 6,
-  maxRoundCount: 7,
+  maxRoundCount: 10,
 });
 
 export const DEFAULT_TIMINGS = Object.freeze({

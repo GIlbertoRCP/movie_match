@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
-import { useGame, roomCodeFromUrl } from '../../game/useGame';
+import { useGame, roomCodeFromUrl, tvCodeFromUrl, partyCodeFromUrl } from '../../game/useGame';
 import { useTheme } from '../../context/theme';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
+  createAsyncParty,
   extendSoloSession,
   fetchCatalogNebula,
   fetchDoubleFeature,
@@ -40,9 +41,13 @@ import BracketMode from '../BracketMode';
 import ProjectorReveal from '../ProjectorReveal';
 import CinemaLanding from '../CinemaLanding';
 import CommandPalette from '../CommandPalette';
+import AsyncPartyView from '../AsyncPartyView';
+import BigScreenTV from '../BigScreenTV';
 import ThemeToggle from '../ThemeToggle';
 import { cinemaAudio } from '../../utils/cinemaFx';
+import { exportScreeningTicketPNG } from '../../utils/exportTicket';
 import Lobby from './Lobby';
+import GroupShowdown from './GroupShowdown';
 import Results from './Results';
 import { primaryButton, secondaryButton, quietButton, tagChip, mutedText } from '../ui';
 
@@ -87,8 +92,10 @@ export default function GameScreens() {
   const reduced = useReducedMotion();
   const { theme, toggleTheme } = useTheme();
 
-  // Wave 1: 3D Cinema Stage landing, 3,772-film Nebula, Cmd+K Command Palette & Web Audio foley
-  const [stageOpen, setStageOpen] = useState(() => !roomCodeFromUrl());
+  // Wave 1-3: 3D Cinema Stage landing, 3,772-film Nebula, Cmd+K, Async Party & Big-Screen TV
+  const [tvCode, setTvCode] = useState(tvCodeFromUrl);
+  const [partyCode, setPartyCode] = useState(partyCodeFromUrl);
+  const [stageOpen, setStageOpen] = useState(() => !roomCodeFromUrl() && !tvCodeFromUrl() && !partyCodeFromUrl());
   const [nebula, setNebula] = useState(null);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
@@ -718,11 +725,58 @@ export default function GameScreens() {
     </AnimatePresence>
   );
 
+  const handleCreateAsyncParty = useCallback(
+    async ({ hostName, title }) => {
+      const created = await createAsyncParty({
+        hostName,
+        title,
+        filters: { ...filters, region },
+      });
+      const url = new URL(window.location.href);
+      url.search = `?party=${encodeURIComponent(created.code)}`;
+      window.history.replaceState(null, '', url);
+      setPartyCode(created.code);
+    },
+    [filters, region]
+  );
+
+  const handleExitPartyOrTv = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('party');
+    url.searchParams.delete('tv');
+    window.history.replaceState(null, '', url);
+    setPartyCode('');
+    setTvCode('');
+  }, []);
+
+  // --- Big-Screen Living-Room TV Spectator Mode (?tv=CODE) ---
+  if (tvCode) {
+    return <BigScreenTV code={tvCode} nebula={nebula} onExit={handleExitPartyOrTv} />;
+  }
+
+  // --- Async 48h Watch Party Link (?party=CODE) ---
+  if (partyCode) {
+    return (
+      <>
+        <AsyncPartyView
+          code={partyCode}
+          savedIds={savedIds}
+          onToggleSave={handleToggleSave}
+          region={region}
+          onExit={handleExitPartyOrTv}
+        />
+        {paletteOverlay}
+      </>
+    );
+  }
+
   // --- Multiplayer room takes precedence when active ---
   if (room) {
     let screen;
     if (room.phase === 'lobby') {
       screen = <Lobby meta={meta} />;
+    } else if (room.phase === 'showdown') {
+      screen = <GroupShowdown savedIds={savedIds} onToggleSave={handleToggleSave} region={region} />;
     } else if (room.phase === 'consensus') {
       screen = <Results savedIds={savedIds} onToggleSave={handleToggleSave} region={region} />;
     } else {
@@ -892,6 +946,16 @@ export default function GameScreens() {
               onSteer={handleSoloSteer}
               onExtend={handleSoloExtend}
               onFetchDoubleFeature={handleFetchDoubleFeature}
+              onExportTicket={() =>
+                exportScreeningTicketPNG({
+                  eyebrow: solo.pivotTitle
+                    ? `MORE LIKE ${solo.pivotTitle.toUpperCase()}`
+                    : `${solo.totalRounds}-ROUND SOLO PROGRAMME`,
+                  recommendations: solo.recommendations,
+                  fingerprint: solo.tasteSignal?.fingerprint ?? null,
+                  isMultiplayer: false,
+                })
+              }
               onMarkSeen={(id, movieObj) => handleSoloAction('mark_seen', id, movieObj)}
               onReroll={(id) => handleSoloAction('not_tonight', id)}
               onToggleSave={handleToggleSave}
@@ -973,6 +1037,7 @@ export default function GameScreens() {
         onToggleSound={handleToggleSound}
         onStartSolo={handleStartSolo}
         onStartBracket={handleStartBracket}
+        onCreateAsyncParty={handleCreateAsyncParty}
         onStartSavedList={handleStartSavedList}
         onStartSavedBracket={handleStartSavedBracket}
         soloStarting={soloBusy}

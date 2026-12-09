@@ -1,11 +1,34 @@
 import React, { useRef, useState } from 'react';
-import { Check, Copy, Crown, LogOut, Play, QrCode as QrIcon, Share2, Loader2, Upload } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Crown,
+  LogOut,
+  Play,
+  QrCode as QrIcon,
+  Share2,
+  ShieldBan,
+  Sparkles,
+  Trophy,
+  Tv,
+  Loader2,
+  Upload,
+} from 'lucide-react';
 import ThemeToggle from '../ThemeToggle';
 import ContextBar from '../ContextBar';
 import QrCode from '../QrCode';
 import { useGame } from '../../game/useGame';
 import { errorMessage } from '../../game/errors';
-import { inputClass, primaryButton, secondaryButton, quietButton, tagChip, mutedText } from '../ui';
+import { inputClass, primaryButton, secondaryButton, quietButton, tagChip, tungstenButton, tungstenChip, mutedText } from '../ui';
+
+const DEALBREAKER_GENRES = ['Horror', 'Romance', 'Animation', 'Documentary', 'War', 'Musical'];
+
+function tvLink(code) {
+  const url = new URL(window.location.href);
+  url.search = `?tv=${code}`;
+  url.hash = '';
+  return url.toString();
+}
 
 function shareLink(code) {
   const url = new URL(window.location.href);
@@ -15,7 +38,7 @@ function shareLink(code) {
 }
 
 export default function Lobby({ meta }) {
-  const { room, me, setRoomFilters, mergeRoomWatchlist, startCalibration, leave } = useGame();
+  const { room, me, setRoomFilters, setDealbreaker, mergeRoomWatchlist, startCalibration, leave } = useGame();
   const [watchlistInfo, setWatchlistInfo] = useState(null);
   const [guestWatchlistText, setGuestWatchlistText] = useState('');
   const [guestMergeStatus, setGuestMergeStatus] = useState(null);
@@ -23,8 +46,14 @@ export default function Lobby({ meta }) {
   const guestFileRef = useRef(null);
   const [copied, setCopied] = useState(null); // 'link' | 'code'
   const [qrOpen, setQrOpen] = useState(false);
+  const [selectedMode, setSelectedMode] = useState('calibration'); // 'calibration' | 'showdown'
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(null);
+
+  const myDb = room.myDealbreaker || {};
+  const updateMyDealbreaker = (patch) => {
+    setDealbreaker({ ...myDb, ...patch });
+  };
 
   const isHost = me?.isHost;
   const host = room.players.find((p) => p.isHost);
@@ -111,6 +140,7 @@ export default function Lobby({ meta }) {
     const reply = await startCalibration({
       totalRounds: room.filters?.totalRounds || room.totalRounds || 6,
       filters: room.filters,
+      roomMode: selectedMode,
     });
     setStarting(false);
     if (!reply.ok) setError(reply.error);
@@ -183,6 +213,16 @@ export default function Lobby({ meta }) {
                 <QrIcon size={18} aria-hidden="true" />
                 <span className="text-sm">{qrOpen ? 'Hide QR' : 'QR'}</span>
               </button>
+              <a
+                href={tvLink(room.code)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${secondaryButton} cursor-pointer`}
+                title="Open Big-Screen TV spectator display for your living room"
+              >
+                <Tv size={18} aria-hidden="true" />
+                <span className="text-sm">TV Display</span>
+              </a>
             </div>
             {qrOpen && (
               <div className="mt-5 inline-flex flex-col items-center gap-2 programme-card rounded-2xl p-4">
@@ -327,24 +367,137 @@ export default function Lobby({ meta }) {
             </div>
           )}
 
+          {/* Secret Personal Dealbreakers (Anonymous — every player gets 1) */}
+          <section aria-label="Secret personal dealbreaker" className="programme-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldBan size={15} className="text-tungsten" aria-hidden="true" />
+                <h2 className="text-sm font-medium text-stone-900 dark:text-stone-100">
+                  Your secret dealbreaker
+                </h2>
+              </div>
+              {room.dealbreakerCount > 0 && (
+                <span className={tungstenChip}>
+                  {room.dealbreakerCount} active ({room.anonymousDealbreakers?.join(' · ')})
+                </span>
+              )}
+            </div>
+            <p className={`text-xs ${mutedText}`}>
+              Silently enforced on tonight&apos;s pool — nobody sees who set which rule.
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {DEALBREAKER_GENRES.map((genre) => {
+                const active = myDb.noGenre === genre;
+                return (
+                  <button
+                    key={genre}
+                    type="button"
+                    onClick={() => updateMyDealbreaker({ noGenre: active ? null : genre })}
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-stone-900 text-stone-50 dark:bg-[#E59A4D] dark:text-[#141210]'
+                        : 'bg-[#EFEAE0]/90 text-stone-700 hover:bg-[#E5DEC9] dark:bg-[#25221E] dark:text-stone-300'
+                    }`}
+                  >
+                    No {genre}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => updateMyDealbreaker({ maxRuntime: myDb.maxRuntime === 120 ? null : 120 })}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  myDb.maxRuntime === 120
+                    ? 'bg-stone-900 text-stone-50 dark:bg-[#E59A4D] dark:text-[#141210]'
+                    : 'bg-[#EFEAE0]/90 text-stone-700 hover:bg-[#E5DEC9] dark:bg-[#25221E] dark:text-stone-300'
+                }`}
+              >
+                Under 2h
+              </button>
+              <button
+                type="button"
+                onClick={() => updateMyDealbreaker({ minYear: myDb.minYear === 1995 ? null : 1995 })}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  myDb.minYear === 1995
+                    ? 'bg-stone-900 text-stone-50 dark:bg-[#E59A4D] dark:text-[#141210]'
+                    : 'bg-[#EFEAE0]/90 text-stone-700 hover:bg-[#E5DEC9] dark:bg-[#25221E] dark:text-stone-300'
+                }`}
+              >
+                1995 or newer
+              </button>
+            </div>
+          </section>
+
           <section className="space-y-3" aria-label="Start calibration">
             {isHost ? (
               <>
+                <div
+                  role="radiogroup"
+                  aria-label="Group game mode"
+                  className="grid grid-cols-2 gap-2"
+                >
+                  {[
+                    {
+                      id: 'calibration',
+                      label: 'Parallel Consensus',
+                      sub: 'Private choices → Nash Top 3',
+                      icon: Sparkles,
+                    },
+                    {
+                      id: 'showdown',
+                      label: 'Group Showdown',
+                      sub: 'Live 8-film bracket vote',
+                      icon: Trophy,
+                    },
+                  ].map((mode) => {
+                    const Icon = mode.icon;
+                    const active = selectedMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setSelectedMode(mode.id)}
+                        className={`rounded-2xl border p-3.5 text-left transition-all cursor-pointer ${
+                          active
+                            ? 'border-tungsten bg-tungsten-soft'
+                            : 'border-[#E5DFD4] bg-white/70 hover:border-stone-400 dark:border-[#2B2723] dark:bg-[#1A1816]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
+                          <Icon size={14} className={active ? 'text-tungsten' : 'opacity-70'} aria-hidden="true" />
+                          {mode.label}
+                        </div>
+                        <p className={`mt-0.5 text-[11px] ${mutedText}`}>{mode.sub}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <button
                   type="button"
                   onClick={start}
                   disabled={starting}
-                  className={`${primaryButton} w-full cursor-pointer`}
+                  className={`${selectedMode === 'showdown' ? tungstenButton : primaryButton} w-full cursor-pointer`}
                 >
                   {starting ? (
                     <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  ) : selectedMode === 'showdown' ? (
+                    <Trophy size={18} aria-hidden="true" />
                   ) : (
                     <Play size={18} aria-hidden="true" />
                   )}
-                  {starting ? 'Starting calibration…' : 'Start parallel calibration'}
+                  {starting
+                    ? 'Launching room…'
+                    : selectedMode === 'showdown'
+                      ? 'Launch Live Group Showdown'
+                      : 'Start parallel calibration'}
                 </button>
                 <p className={`text-center text-xs ${mutedText}`}>
-                  Each player gets {room.filters?.totalRounds || room.totalRounds || 6} quick pairwise picks — no waiting for turns.
+                  {selectedMode === 'showdown'
+                    ? 'Everyone votes secretly on the same 8-film bracket matchups in real time.'
+                    : `Each player gets ${room.filters?.totalRounds || room.totalRounds || 6} quick pairwise picks — no waiting for turns.`}
                 </p>
               </>
             ) : (

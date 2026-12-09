@@ -127,12 +127,22 @@ export function GameProvider({ children }) {
       },
       setRoomFilters: (filters) => call('room:filters', { filters }),
       mergeRoomWatchlist: ({ text, ids }) => call('room:watchlist', { text, ids }),
+      setDealbreaker: (dealbreaker) => call('room:dealbreaker', { dealbreaker }),
       startCalibration: (opts = {}) => call('room:start', opts),
       submitRoomVote: ({ winnerId, loserId, neither = false }) =>
         call('room:vote', { winnerId, loserId, neither }),
       undoRoomVote: () => call('room:undo', {}),
       computeNow: () => call('room:compute', {}),
       setConsensusMode: (mode) => call('room:consensusMode', { mode }),
+      setSpotlight: (playerId) => call('room:spotlight', { playerId }),
+      setFinalistVote: ({ vetoId, boostId }) => call('room:finalistVote', { vetoId, boostId }),
+      submitBracketVote: (filmId) => call('room:bracketVote', { filmId }),
+      advanceBracket: () => call('room:bracketAdvance', {}),
+      async spectateRoom(code) {
+        const reply = await call('room:spectate', { code });
+        if (reply.ok) applyState(reply.state);
+        return reply;
+      },
       excludeRoomMovie: (movieId, action = 'not_tonight') =>
         call('room:action', { action, movieId }),
       async leave() {
@@ -141,7 +151,7 @@ export function GameProvider({ children }) {
       },
       dismissNotice: () => setNotice(null),
     }),
-    [call, enterRoom, forgetSession]
+    [applyState, call, enterRoom, forgetSession]
   );
 
   const value = useMemo(

@@ -147,6 +147,47 @@ export function fetchSimilarMovies({ movieId, filters, seenIds }) {
   });
 }
 
+// --- Async 48h Watch Party Links ("Send a Link, Watch Friday") ---------------
+
+export function createAsyncParty({ title, hostName, filters }) {
+  return request('/party/create', {
+    method: 'POST',
+    body: JSON.stringify({ title, hostName, filters }),
+  });
+}
+
+export function fetchAsyncParty(code) {
+  return request(`/party/${encodeURIComponent(code)}`);
+}
+
+export function setAsyncPartyMode(code, mode) {
+  return request(`/party/${encodeURIComponent(code)}/mode`, {
+    method: 'POST',
+    body: JSON.stringify({ mode }),
+  });
+}
+
+export function startAsyncPartyCalibration(code, name) {
+  return request(`/party/${encodeURIComponent(code)}/start`, {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function voteAsyncParty(code, { sessionId, winnerId, loserId, neither = false }) {
+  return request(`/party/${encodeURIComponent(code)}/vote`, {
+    method: 'POST',
+    body: JSON.stringify({ sessionId, winnerId, loserId, neither }),
+  });
+}
+
+export function undoAsyncParty(code, { sessionId }) {
+  return request(`/party/${encodeURIComponent(code)}/undo`, {
+    method: 'POST',
+    body: JSON.stringify({ sessionId }),
+  });
+}
+
 // On-demand official YouTube trailer lookup via the server's cached TMDB proxy.
 export async function fetchMovieTrailer(movieId) {
   const data = await request(`/tmdb/videos/${encodeURIComponent(movieId)}`);

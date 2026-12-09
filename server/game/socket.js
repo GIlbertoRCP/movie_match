@@ -50,6 +50,8 @@ export function registerGameHandlers(
       const socket = io.sockets.sockets.get(id);
       if (socket?.data.playerId) {
         socket.emit('room:state', manager.getPublicState(code, socket.data.playerId));
+      } else if (socket?.data.spectating === code) {
+        socket.emit('room:state', manager.getPublicState(code, null));
       }
     }
   }
@@ -156,9 +158,47 @@ export function registerGameHandlers(
       return manager.mergeWatchlist(code, playerId, { text, ids });
     });
 
-    handle(socket, 'room:start', async ({ totalRounds, filters }) => {
+    handle(socket, 'room:start', async ({ totalRounds, filters, roomMode }) => {
       const { code, playerId } = requireRoom(socket);
-      await manager.startCalibration(code, playerId, { totalRounds, filters });
+      await manager.startCalibration(code, playerId, { totalRounds, filters, roomMode });
+    });
+
+    handle(socket, 'room:dealbreaker', ({ dealbreaker }) => {
+      const { code, playerId } = requireRoom(socket);
+      manager.setDealbreaker(code, playerId, dealbreaker);
+    });
+
+    handle(socket, 'room:spotlight', ({ playerId: targetPlayerId }) => {
+      const { code, playerId } = requireRoom(socket);
+      manager.setSpotlight(code, playerId, targetPlayerId);
+    });
+
+    handle(socket, 'room:finalistVote', ({ vetoId, boostId }) => {
+      const { code, playerId } = requireRoom(socket);
+      manager.setFinalistVote(code, playerId, { vetoId, boostId });
+    });
+
+    handle(socket, 'room:bracketVote', ({ filmId }) => {
+      const { code, playerId } = requireRoom(socket);
+      if (!allowVote()) throw new GameError(ERRORS.RATE_LIMITED);
+      return manager.bracketVote(code, playerId, filmId);
+    });
+
+    handle(socket, 'room:bracketAdvance', () => {
+      const { code, playerId } = requireRoom(socket);
+      return manager.bracketAdvance(code, playerId);
+    });
+
+    // Big-Screen TV read-only spectator mode (?tv=CODE)
+    handle(socket, 'room:spectate', ({ code }) => {
+      const target = normalizeRoomCode(code);
+      if (!target || !manager.hasRoom(target)) throw new GameError(ERRORS.ROOM_NOT_FOUND);
+      if (socket.data.spectating && socket.data.spectating !== target) {
+        socket.leave(socket.data.spectating);
+      }
+      socket.data.spectating = target;
+      socket.join(target);
+      return { code: target, state: manager.getPublicState(target, null) };
     });
 
     handle(socket, 'room:vote', ({ winnerId, loserId, neither }) => {

@@ -165,5 +165,37 @@ describe('Solo REST API integration', () => {
     }).then((r) => r.json());
     expect(seeded.totalRounds).toBe(10);
     expect(seeded.tasteSignal.fingerprint).toHaveLength(6);
+
+    // 3D Taste Nebula PCA endpoint
+    const nebula = await fetch(`${baseUrl}/api/catalog/nebula`).then((r) => r.json());
+    expect(nebula.points.length).toBeGreaterThan(20);
+    expect(nebula.clusters.length).toBeGreaterThanOrEqual(5);
+
+    // Async 48h Watch Party create -> start -> vote -> live consensus + chemistry
+    const party = await fetch(`${baseUrl}/api/party/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostName: 'Alex', title: 'Friday Sci-Fi', filters: { totalRounds: 5 } }),
+    }).then((r) => r.json());
+    expect(party.code).toBeTruthy();
+
+    let pSess = await fetch(`${baseUrl}/api/party/${party.code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Sam' }),
+    }).then((r) => r.json());
+    expect(pSess.pair).toHaveLength(2);
+
+    while (!pSess.done) {
+      const [a, b] = pSess.pair;
+      pSess = await fetch(`${baseUrl}/api/party/${party.code}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: pSess.sessionId, winnerId: a.id, loserId: b.id }),
+      }).then((r) => r.json());
+    }
+    expect(pSess.party.participants).toHaveLength(1);
+    expect(pSess.party.recommendations).toHaveLength(3);
+    expect(pSess.party.chemistry.playerFingerprints).toHaveLength(1);
   });
 });

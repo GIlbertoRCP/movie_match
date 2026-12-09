@@ -16,9 +16,10 @@ import {
   createCalibrationSession,
   getPublicPair,
   recordVote,
+  selectBracketFilms,
   undoLastVote,
 } from '../engine/preference.js';
-import { computeConsensus } from '../engine/consensus.js';
+import { computeConsensus, computeGroupChemistry } from '../engine/consensus.js';
 import { resolveWatchlist } from '../engine/watchlist.js';
 
 export class GameError extends Error {
@@ -96,19 +97,37 @@ export function createRoomManager({
       })
       .filter(Boolean);
 
+    // Merge anonymous secret dealbreakers into consensus exclusions + finalist Golden Vetoes & Boost Stars.
+    const excluded = new Set(state.excludedMovieIds);
+    const boostCounts = new Map();
+    for (const fv of Object.values(state.finalistVotes || {})) {
+      if (fv?.vetoId) excluded.add(fv.vetoId);
+      if (fv?.boostId) boostCounts.set(fv.boostId, (boostCounts.get(fv.boostId) || 0) + 1);
+    }
+
     const recommendations = computeConsensus(store, {
       players: playersPayload,
       candidateIndices,
-      excludedIds: new Set(state.excludedMovieIds),
+      excludedIds: excluded,
       mode: state.consensusMode,
+      spotlightPlayerId: state.spotlightPlayerId || null,
+      boostCounts: boostCounts.size > 0 ? boostCounts : null,
       discovery: state.filters?.discovery || 'balanced',
       k: 3,
     });
 
+    const chemistry = computeGroupChemistry(store, playersPayload);
     const completedPlayers = state.playerOrder.filter((id) => state.players[id]?.finished).length;
+    const vetoCount = Object.values(state.finalistVotes || {}).filter((v) => v?.vetoId).length;
+    const boostTotal = [...boostCounts.values()].reduce((a, b) => a + b, 0);
+
     room.consensus = {
       mode: state.consensusMode,
+      spotlightPlayerId: state.spotlightPlayerId || null,
       recommendations,
+      chemistry,
+      vetoCount,
+      boostTotal,
       completedPlayers,
       totalPlayers: playersPayload.length,
     };
@@ -133,6 +152,8 @@ export function createRoomManager({
       state.phase === PHASES.CONSENSUS &&
       (previous.phase !== PHASES.CONSENSUS ||
         previous.consensusMode !== state.consensusMode ||
+        previous.spotlightPlayerId !== state.spotlightPlayerId ||
+        previous.finalistVotes !== state.finalistVotes ||
         previous.excludedMovieIds !== state.excludedMovieIds);
 
     if (consensusTrigger) {
@@ -172,12 +193,39 @@ export function createRoomManager({
     dispatch(code, { type: 'remove', playerId, now: clock() });
   }
 
-  async function resolveFilter(rawFilter) {
-    const clean = sanitizeFilters(rawFilter);
-    const effective = {
-      ...clean,
-      internationalOnly: clean.moodPreset === 'international',
+  function applyDealbreakersToFilter(baseFilter, dealbreakers = {}) {
+    const entries = Object.values(dealbreakers || {});
+    if (entries.length === 0) return baseFilter;
+    const excludeGenres = [...new Set(entries.map((d) => d.noGenre).filter(Boolean))];
+    let maxRuntime = baseFilter.maxRuntime ?? null;
+    for (const d of entries) {
+      if (d.maxRuntime && Number.isFinite(d.maxRuntime)) {
+        maxRuntime = maxRuntime ? Math.min(maxRuntime, d.maxRuntime) : d.maxRuntime;
+      }
+    }
+    let minYear = baseFilter.minYear ?? null;
+    for (const d of entries) {
+      if (d.minYear && Number.isFinite(d.minYear)) {
+        minYear = minYear ? Math.max(minYear, d.minYear) : d.minYear;
+      }
+    }
+    return {
+      ...baseFilter,
+      maxRuntime,
+      minYear,
+      excludeGenres: excludeGenres.length > 0 ? excludeGenres : null,
     };
+  }
+
+  async function resolveFilter(rawFilter, dealbreakers = {}) {
+    const clean = sanitizeFilters(rawFilter);
+    const effective = applyDealbreakersToFilter(
+      {
+        ...clean,
+        internationalOnly: clean.moodPreset === 'international',
+      },
+      dealbreakers
+    );
     if (localMedia?.enabled && clean.localMode !== 'off') {
       try {
         const { ids } = await localMedia.getOwnedIds(store);
@@ -241,12 +289,36 @@ export function createRoomManager({
       dispatch(room.state.code, { type: 'set_filters', playerId, filters, now: clock() });
       const updated = rooms.get(room.state.code);
       if (updated) {
-        updated.state = {
-          ...updated.state,
-          poolSize: store.filterIndices({
+        const mergedFilter = applyDealbreakersToFilter(
+          {
             ...updated.state.filters,
             internationalOnly: updated.state.filters.moodPreset === 'international',
-          }).length,
+          },
+          updated.state.dealbreakers
+        );
+        updated.state = {
+          ...updated.state,
+          poolSize: store.filterIndices(mergedFilter).length,
+        };
+        onRoomChange(room.state.code);
+      }
+    },
+
+    setDealbreaker(code, playerId, dealbreaker) {
+      const room = getRoom(code);
+      dispatch(room.state.code, { type: 'set_dealbreaker', playerId, dealbreaker, now: clock() });
+      const updated = rooms.get(room.state.code);
+      if (updated) {
+        const mergedFilter = applyDealbreakersToFilter(
+          {
+            ...updated.state.filters,
+            internationalOnly: updated.state.filters.moodPreset === 'international',
+          },
+          updated.state.dealbreakers
+        );
+        updated.state = {
+          ...updated.state,
+          poolSize: store.filterIndices(mergedFilter).length,
         };
         onRoomChange(room.state.code);
       }
@@ -284,10 +356,14 @@ export function createRoomManager({
       };
     },
 
-    async startCalibration(code, playerId, { filters, totalRounds } = {}) {
+    async startCalibration(code, playerId, { filters, totalRounds, roomMode = 'calibration' } = {}) {
       const room = getRoom(code);
       if (room.state.hostId !== playerId) throw new GameError(ERRORS.NOT_HOST);
-      if (room.state.phase !== PHASES.LOBBY && room.state.phase !== PHASES.CONSENSUS) {
+      if (
+        room.state.phase !== PHASES.LOBBY &&
+        room.state.phase !== PHASES.CONSENSUS &&
+        room.state.phase !== PHASES.SHOWDOWN
+      ) {
         throw new GameError(ERRORS.WRONG_PHASE);
       }
 
@@ -300,7 +376,26 @@ export function createRoomManager({
         });
       }
 
-      const effectiveFilter = await resolveFilter(room.state.filters);
+      const effectiveFilter = await resolveFilter(room.state.filters, room.state.dealbreakers);
+
+      if (roomMode === 'showdown') {
+        const bracket = selectBracketFilms(store, {
+          filter: effectiveFilter,
+          moodPreset: effectiveFilter.moodPreset,
+          size: 8,
+          random,
+        });
+        if (bracket.films.length < 4) throw new GameError(ERRORS.EMPTY_POOL);
+        dispatch(room.state.code, {
+          type: 'start_showdown',
+          playerId,
+          films: bracket.films,
+          poolSize: bracket.poolSize,
+          now: clock(),
+        });
+        return;
+      }
+
       const candidateIndices = store.filterIndices(effectiveFilter);
       if (candidateIndices.length < 2) throw new GameError(ERRORS.EMPTY_POOL);
 
@@ -377,6 +472,34 @@ export function createRoomManager({
     setConsensusMode(code, playerId, mode) {
       const room = getRoom(code);
       return dispatch(room.state.code, { type: 'set_consensus_mode', playerId, mode, now: clock() });
+    },
+
+    setSpotlight(code, playerId, targetPlayerId) {
+      const room = getRoom(code);
+      return dispatch(room.state.code, {
+        type: 'set_spotlight',
+        playerId,
+        targetPlayerId,
+        now: clock(),
+      });
+    },
+
+    setFinalistVote(code, playerId, { vetoId, boostId } = {}) {
+      const room = getRoom(code);
+      const payload = { type: 'set_finalist_vote', playerId, now: clock() };
+      if (vetoId !== undefined) payload.vetoId = vetoId;
+      if (boostId !== undefined) payload.boostId = boostId;
+      return dispatch(room.state.code, payload);
+    },
+
+    bracketVote(code, playerId, filmId) {
+      const room = getRoom(code);
+      return dispatch(room.state.code, { type: 'bracket_vote', playerId, filmId, now: clock() });
+    },
+
+    bracketAdvance(code, playerId) {
+      const room = getRoom(code);
+      return dispatch(room.state.code, { type: 'bracket_advance', playerId, now: clock() });
     },
 
     excludeMovie(code, playerId, movieId) {

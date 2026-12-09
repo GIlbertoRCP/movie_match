@@ -359,8 +359,10 @@ export function createVectorStore({
       includeRent = false,
       region: filterRegion = null,
       maxRuntime = null,
+      minYear = null,
       decades = null, // array of decade strings e.g. ['1990s', '2000s', 'Classic']
       genres = null, // optional genre names
+      excludeGenres = null, // optional banned genres (from anonymous secret dealbreakers)
       watchlistIds = null, // array/Set of TMDB IDs to restrict pool to
       localOwnedIds = null, // optional Set of Plex/Jellyfin IDs
       localMode = 'off', // 'off' | 'restrict' | 'prioritize'
@@ -374,6 +376,10 @@ export function createVectorStore({
     const decadeFilter = Array.isArray(decades) && decades.length > 0 ? new Set(decades) : null;
     const genreFilter =
       Array.isArray(genres) && genres.length > 0 ? genres.map((g) => g.toLowerCase()) : null;
+    const excludeGenreFilter =
+      Array.isArray(excludeGenres) && excludeGenres.length > 0
+        ? excludeGenres.map((g) => g.toLowerCase())
+        : null;
     const watchlistSet =
       watchlistIds && (watchlistIds.size > 0 || watchlistIds.length > 0)
         ? watchlistIds instanceof Set
@@ -390,9 +396,11 @@ export function createVectorStore({
       if (watchlistSet && !watchlistSet.has(m.id)) continue;
       if (localMode === 'restrict' && localSet && !localSet.has(m.id)) continue;
       if (maxRuntime && Number.isFinite(maxRuntime) && m.runtime && m.runtime > maxRuntime) continue;
+      if (minYear && Number.isFinite(minYear) && m.year && m.year < minYear) continue;
       if (decadeFilter && m.decade && !decadeFilter.has(m.decade)) continue;
       if (internationalOnly && (m.language || 'en') === 'en') continue;
       if (genreFilter && !genreFilter.some((g) => genreSets[i].has(g))) continue;
+      if (excludeGenreFilter && excludeGenreFilter.some((g) => genreSets[i].has(g))) continue;
 
       if (providerFilter || includeFree || includeRent) {
         let playable = false;

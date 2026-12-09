@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Bookmark,
+  CalendarClock,
   Command,
   Compass,
   Film,
@@ -151,6 +152,7 @@ export default function HomeScreen({
   onToggleSound = null,
   onStartSolo,
   onStartBracket,
+  onCreateAsyncParty = null,
   onStartSavedList,
   onStartSavedBracket,
   soloStarting,
@@ -175,8 +177,9 @@ export default function HomeScreen({
   const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
   const [roomDrawerOpen, setRoomDrawerOpen] = useState(initialRoomDrawerOpen);
   const [name, setName] = useState(savedName);
+  const [partyTitle, setPartyTitle] = useState('');
   const [code, setCode] = useState(initialCode);
-  const [pending, setPending] = useState(null); // 'create' | 'join'
+  const [pending, setPending] = useState(null); // 'create' | 'join' | 'async'
   const [roomError, setRoomError] = useState(null);
 
   const trimmedName = name.trim();
@@ -205,6 +208,23 @@ export default function HomeScreen({
     event.preventDefault();
     if (!nameValid || !codeValid || pending) return;
     runRoomAction('join', () => joinRoom(code, trimmedName));
+  };
+
+  const handleCreateAsync = async (event) => {
+    event.preventDefault();
+    if (!onCreateAsyncParty || pending) return;
+    setPending('async');
+    setRoomError(null);
+    try {
+      await onCreateAsyncParty({
+        hostName: trimmedName || 'Host',
+        title: partyTitle.trim() || `${trimmedName || 'Friday'}'s Movie Night`,
+      });
+    } catch (err) {
+      setRoomError(err.message || 'bad_request');
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
@@ -379,6 +399,44 @@ export default function HomeScreen({
 
             {!connected && (
               <p className={`mt-3 text-xs ${mutedText}`}>Connecting to live room server…</p>
+            )}
+
+            {/* Async 48h "Send a Link, Watch Friday" Watch Party Creator */}
+            {onCreateAsyncParty && (
+              <form
+                onSubmit={handleCreateAsync}
+                className="ticket-tear mt-5 pt-4 flex flex-col gap-2.5 sm:flex-row sm:items-end justify-between"
+              >
+                <div className="flex-1 space-y-1">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-tungsten">
+                    <CalendarClock size={12} aria-hidden="true" />
+                    Or send an Async 48h Watch Party Link
+                  </p>
+                  <p className={`text-xs ${mutedText}`}>
+                    Friends calibrate whenever they have 30 seconds before movie time — no live lobby needed.
+                  </p>
+                  <input
+                    type="text"
+                    value={partyTitle}
+                    maxLength={48}
+                    onChange={(e) => setPartyTitle(e.target.value)}
+                    placeholder="Optional title (e.g. Friday Night Sci-Fi)"
+                    className={`${inputClass} mt-1.5 py-2 text-sm`}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={Boolean(pending)}
+                  className={`${tungstenButton} shrink-0 py-2.5 px-4 text-xs cursor-pointer`}
+                >
+                  {pending === 'async' ? (
+                    <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  ) : (
+                    <CalendarClock size={14} aria-hidden="true" />
+                  )}
+                  Create 48h Async Link
+                </button>
+              </form>
             )}
           </section>
         )}
