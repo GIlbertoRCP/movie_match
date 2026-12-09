@@ -9,6 +9,7 @@ import {
   ListChecks,
 } from 'lucide-react';
 import { parseWatchlist, SUPPORTED_REGIONS } from '../api/soloApi';
+import MoodSelector from './MoodSelector';
 import { inputClass, secondaryButton, quietButton, mutedText } from './ui';
 
 const RUNTIME_OPTIONS = [
@@ -66,7 +67,6 @@ export default function ContextBar({
   const decades = meta?.decades ?? ['2020s', '2010s', '2000s', '1990s', '1980s', 'Classic'];
   const moodPresets = meta?.moodPresets ?? [];
   const localMedia = meta?.localMedia ?? { enabled: false, provider: null };
-  const activeMoodObj = moodPresets.find((m) => m.id === filters.moodPreset) || null;
 
   const streamingCount =
     (filters.providers?.length || 0) +
@@ -94,7 +94,7 @@ export default function ContextBar({
   const setMood = (moodId) => {
     onChangeFilters({
       ...filters,
-      moodPreset: filters.moodPreset === moodId ? null : moodId,
+      moodPreset: moodId,
     });
   };
 
@@ -161,33 +161,13 @@ export default function ContextBar({
 
   return (
     <div className="space-y-4">
-      {/* Band 1: Mood Selector Strip */}
-      {moodPresets.length > 0 && (
-        <div>
-          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-            <span className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedText}`}>
-              Set a mood
-            </span>
-            <span className={`text-xs ${mutedText}`}>
-              {activeMoodObj ? activeMoodObj.description : 'Optional — leave blank to explore broadly'}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Mood presets">
-            {moodPresets.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMood(m.id)}
-                title={m.description}
-                className={chipClass(filters.moodPreset === m.id)}
-                aria-pressed={filters.moodPreset === m.id}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Band 1: Bespoke Animated Cinema Mood Vignette Grid */}
+      <MoodSelector
+        moodPresets={moodPresets}
+        selectedMood={filters.moodPreset ?? null}
+        onSelectMood={setMood}
+        compact={compact}
+      />
 
       {/* Band 2: Unified Inline Filter Triggers + Pool Count + Primary CTA Dock */}
       <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#2A2622]">

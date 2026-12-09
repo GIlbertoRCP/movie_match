@@ -72,13 +72,21 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
     });
   });
 
-  // Curated poster showcase for the HomeScreen cinema triptych (acclaimed, diverse genres).
+  // Curated poster showcase for the HomeScreen cinema triptych (optionally tailored to a mood).
   router.get('/catalog/showcase', (req, res) => {
     const limit = Math.min(12, Math.max(3, Number(req.query.limit) || 9));
+    const mood = typeof req.query.mood === 'string' && req.query.mood ? req.query.mood : null;
+
+    if (mood) {
+      const moodMovies = store.getMoodShowcaseMovies(mood, limit);
+      if (moodMovies.length >= 3) {
+        return res.json({ mood, films: moodMovies.map((m) => toPublicMovie(m)) });
+      }
+    }
+
     const seenGenres = new Set();
     const picks = [];
 
-    // Sort by acclaim + votes, pick diverse genres with posters & backdrops.
     const ordered = store.movies
       .map((m, idx) => ({ m, score: store.fameScores[idx] }))
       .filter(({ m }) => m.posterPath && (m.voteAverage ?? 0) >= 7.5)
@@ -91,7 +99,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       seenGenres.add(primary);
       picks.push(toPublicMovie(m));
     }
-    res.json({ films: picks });
+    res.json({ mood: null, films: picks });
   });
 
   router.get('/providers', (req, res) => {
@@ -99,7 +107,16 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       region: String(req.query.region || store.region || 'US').toUpperCase(),
       providers: store.getSupportedProviders(),
       decades: DECADE_OPTIONS,
-      moodPresets: MOOD_PRESETS.map(({ id, label, description }) => ({ id, label, description })),
+      moodPresets: MOOD_PRESETS.map(({ id, label, shortTag, description }) => ({
+        id,
+        label,
+        shortTag,
+        description,
+        previewPosters: store
+          .getMoodShowcaseMovies(id, 2)
+          .map((m) => toPublicMovie(m).posterUrl)
+          .filter(Boolean),
+      })),
       localMedia: {
         enabled: Boolean(localMedia?.enabled),
         provider: localMedia?.provider ?? null,

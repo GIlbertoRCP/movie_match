@@ -38,8 +38,10 @@ export function fetchProviders(region = 'US') {
   return request(`/providers?region=${encodeURIComponent(region)}`);
 }
 
-export function fetchShowcase(limit = 9) {
-  return request(`/catalog/showcase?limit=${encodeURIComponent(limit)}`);
+export function fetchShowcase(limit = 9, mood = null) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (mood) params.set('mood', mood);
+  return request(`/catalog/showcase?${params.toString()}`);
 }
 
 export function parseWatchlist(text) {

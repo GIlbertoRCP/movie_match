@@ -92,7 +92,7 @@ export default function GameScreens() {
 
   useEffect(() => {
     let active = true;
-    fetchShowcase(9)
+    fetchShowcase(9, filters.moodPreset || null)
       .then((data) => {
         if (active && Array.isArray(data.films)) setShowcaseFilms(data.films);
       })
@@ -100,7 +100,7 @@ export default function GameScreens() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [filters.moodPreset]);
 
   useEffect(() => {
     let active = true;

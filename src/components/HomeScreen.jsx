@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Bookmark,
@@ -24,10 +25,11 @@ const CODE_LENGTH = 4;
 const normalizeCode = (value) =>
   value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
-// Pure, unobstructed repertory cinema poster fan — zero text printed over posters.
-function CinemaShowcase({ films = [] }) {
+// Pure, unobstructed repertory cinema poster fan — crossfades smoothly when mood changes.
+function CinemaShowcase({ films = [], moodKey = 'open' }) {
   const featured = films.filter((f) => f.posterUrl).slice(0, 5);
   const [hovered, setHovered] = useState(null);
+  const reduced = useReducedMotion();
   if (featured.length < 3) return null;
 
   const [p0, p1, p2, p3, p4] = featured;
@@ -37,53 +39,62 @@ function CinemaShowcase({ films = [] }) {
     <div className="select-none">
       {/* Desktop sculptural 5-poster cinema collage */}
       <div className="hidden lg:flex flex-col items-center">
-        <div className="relative flex items-center justify-center h-[300px] w-full">
-          {p3 && (
-            <figure
-              onMouseEnter={() => setHovered(p3)}
-              onMouseLeave={() => setHovered(null)}
-              className="absolute left-4 top-10 w-28 aspect-[2/3] -rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-80 transition-all duration-300 hover:-translate-y-2 hover:opacity-100 hover:z-20 motion-reduce:transition-none"
-            >
-              <img src={p3.posterUrl} alt={p3.title} className="h-full w-full object-cover" loading="lazy" />
-            </figure>
-          )}
-          {p4 && (
-            <figure
-              onMouseEnter={() => setHovered(p4)}
-              onMouseLeave={() => setHovered(null)}
-              className="absolute right-4 top-10 w-28 aspect-[2/3] rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-80 transition-all duration-300 hover:-translate-y-2 hover:opacity-100 hover:z-20 motion-reduce:transition-none"
-            >
-              <img src={p4.posterUrl} alt={p4.title} className="h-full w-full object-cover" loading="lazy" />
-            </figure>
-          )}
-          {p1 && (
-            <figure
-              onMouseEnter={() => setHovered(p1)}
-              onMouseLeave={() => setHovered(null)}
-              className="absolute left-14 top-5 w-36 aspect-[2/3] -rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-all duration-300 hover:-translate-y-2 hover:z-20 motion-reduce:transition-none"
-            >
-              <img src={p1.posterUrl} alt={p1.title} className="h-full w-full object-cover" loading="lazy" />
-            </figure>
-          )}
-          {p2 && (
-            <figure
-              onMouseEnter={() => setHovered(p2)}
-              onMouseLeave={() => setHovered(null)}
-              className="absolute right-14 top-5 w-36 aspect-[2/3] rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-all duration-300 hover:-translate-y-2 hover:z-20 motion-reduce:transition-none"
-            >
-              <img src={p2.posterUrl} alt={p2.title} className="h-full w-full object-cover" loading="lazy" />
-            </figure>
-          )}
-          {p0 && (
-            <figure
-              onMouseEnter={() => setHovered(p0)}
-              onMouseLeave={() => setHovered(null)}
-              className="relative z-10 w-44 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-1 ring-stone-900/10 dark:ring-stone-100/15 transition-transform duration-300 hover:-translate-y-2 motion-reduce:transition-none"
-            >
-              <img src={p0.posterUrl} alt={p0.title} className="h-full w-full object-cover" loading="eager" />
-            </figure>
-          )}
-        </div>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${moodKey}-${p0?.id}`}
+            initial={reduced ? false : { opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={reduced ? undefined : { opacity: 0, scale: 0.97 }}
+            transition={{ duration: 0.25, ease: 'easeOut' }}
+            className="relative flex items-center justify-center h-[300px] w-full"
+          >
+            {p3 && (
+              <figure
+                onMouseEnter={() => setHovered(p3)}
+                onMouseLeave={() => setHovered(null)}
+                className="absolute left-4 top-10 w-28 aspect-[2/3] -rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-80 transition-all duration-300 hover:-translate-y-2 hover:opacity-100 hover:z-20 motion-reduce:transition-none"
+              >
+                <img src={p3.posterUrl} alt={p3.title} className="h-full w-full object-cover" loading="lazy" />
+              </figure>
+            )}
+            {p4 && (
+              <figure
+                onMouseEnter={() => setHovered(p4)}
+                onMouseLeave={() => setHovered(null)}
+                className="absolute right-4 top-10 w-28 aspect-[2/3] rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-80 transition-all duration-300 hover:-translate-y-2 hover:opacity-100 hover:z-20 motion-reduce:transition-none"
+              >
+                <img src={p4.posterUrl} alt={p4.title} className="h-full w-full object-cover" loading="lazy" />
+              </figure>
+            )}
+            {p1 && (
+              <figure
+                onMouseEnter={() => setHovered(p1)}
+                onMouseLeave={() => setHovered(null)}
+                className="absolute left-14 top-5 w-36 aspect-[2/3] -rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-all duration-300 hover:-translate-y-2 hover:z-20 motion-reduce:transition-none"
+              >
+                <img src={p1.posterUrl} alt={p1.title} className="h-full w-full object-cover" loading="lazy" />
+              </figure>
+            )}
+            {p2 && (
+              <figure
+                onMouseEnter={() => setHovered(p2)}
+                onMouseLeave={() => setHovered(null)}
+                className="absolute right-14 top-5 w-36 aspect-[2/3] rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-all duration-300 hover:-translate-y-2 hover:z-20 motion-reduce:transition-none"
+              >
+                <img src={p2.posterUrl} alt={p2.title} className="h-full w-full object-cover" loading="lazy" />
+              </figure>
+            )}
+            {p0 && (
+              <figure
+                onMouseEnter={() => setHovered(p0)}
+                onMouseLeave={() => setHovered(null)}
+                className="relative z-10 w-44 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-1 ring-stone-900/10 dark:ring-stone-100/15 transition-transform duration-300 hover:-translate-y-2 motion-reduce:transition-none"
+              >
+                <img src={p0.posterUrl} alt={p0.title} className="h-full w-full object-cover" loading="eager" />
+              </figure>
+            )}
+          </motion.div>
+        </AnimatePresence>
         {activeCaption && (
           <p className={`mt-2 text-xs ${mutedText}`}>
             <span className="font-serif italic text-sm text-stone-800 dark:text-stone-200">
@@ -432,7 +443,7 @@ export default function HomeScreen({
           </div>
 
           <div className="order-1 lg:order-2">
-            <CinemaShowcase films={showcaseFilms} />
+            <CinemaShowcase films={showcaseFilms} moodKey={filters.moodPreset || 'open'} />
           </div>
         </section>
 

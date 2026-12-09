@@ -12,6 +12,7 @@ export const MOOD_PRESETS = [
   {
     id: 'cozy',
     label: 'Cozy & Warm',
+    shortTag: 'Comfort & heart',
     description: 'Comforting, witty, or heartfelt picks',
     genres: ['Comedy', 'Family', 'Animation', 'Romance'],
     keywords: ['cozy', 'heartwarming', 'feel-good', 'whimsical', 'warm', 'found family', 'wholesome'],
@@ -19,6 +20,7 @@ export const MOOD_PRESETS = [
   {
     id: 'tense',
     label: 'Taut & Tense',
+    shortTag: 'Knife-edge suspense',
     description: 'High-stakes thrillers, crime, and sharp suspense',
     genres: ['Thriller', 'Crime', 'Mystery'],
     keywords: ['taut', 'tense', 'cat and mouse', 'paranoia', 'obsession', 'high stakes', 'procedural', 'twist'],
@@ -26,6 +28,7 @@ export const MOOD_PRESETS = [
   {
     id: 'mind-bending',
     label: 'Mind-Bending',
+    shortTag: 'Reality bends',
     description: 'Surreal sci-fi, puzzles, and reality twists',
     genres: ['Science Fiction', 'Mystery', 'Fantasy'],
     keywords: ['mind-bending', 'time loop', 'time travel', 'dreams', 'multiverse', 'surreal', 'memory', 'artificial intelligence'],
@@ -33,6 +36,7 @@ export const MOOD_PRESETS = [
   {
     id: 'laugh',
     label: 'Sharp Comedy',
+    shortTag: 'Witty & bright',
     description: 'Clever satires, capers, and genuine laughs',
     genres: ['Comedy'],
     keywords: ['dark comedy', 'social satire', 'whodunit', 'british humor', 'buddy comedy', 'laugh out loud', 'breezy', 'clever'],
@@ -40,6 +44,7 @@ export const MOOD_PRESETS = [
   {
     id: 'prestige',
     label: 'Prestige Drama',
+    shortTag: 'Rich craft',
     description: 'Acclaimed character studies and rich craft',
     genres: ['Drama', 'History'],
     keywords: ['prestige', 'slow burn', 'coming of age', 'intimate', 'lyrical', 'biopic', 'masterpiece'],
@@ -47,6 +52,7 @@ export const MOOD_PRESETS = [
   {
     id: 'late-night',
     label: 'Late Night',
+    shortTag: 'Neon & midnight',
     description: 'Noir, horror, neon action, and midnight energy',
     genres: ['Horror', 'Thriller', 'Action'],
     keywords: ['late night', 'noir', 'neon', 'cyberpunk', 'psychological horror', 'folk horror', 'revenge', 'adrenaline'],
@@ -54,6 +60,7 @@ export const MOOD_PRESETS = [
   {
     id: 'international',
     label: 'World Cinema',
+    shortTag: 'Global auteurs',
     description: 'Acclaimed non-English films from around the globe',
     genres: [],
     keywords: [],
@@ -273,13 +280,17 @@ export function createVectorStore({
     fameScores[i] = 0.42 * voteNorm + 0.58 * ratingNorm;
   }
 
-  // Precompute mood preset vectors as centroids of matching catalog films.
+  // Precompute mood preset vectors + top representative poster films per mood.
   const moodVectors = new Map();
+  const moodShowcaseIndices = new Map();
+  const usedMoodPosters = new Set();
+
   for (const preset of MOOD_PRESETS) {
     const centroid = new Float32Array(dim);
     let totalWeight = 0;
     const targetGenres = new Set(preset.genres.map((g) => g.toLowerCase()));
     const targetKeywords = new Set(preset.keywords.map((k) => k.toLowerCase()));
+    const scoredMatches = [];
 
     for (let i = 0; i < count; i++) {
       let w = 0;
@@ -297,12 +308,26 @@ export function createVectorStore({
         const off = i * dim;
         for (let d = 0; d < dim; d++) centroid[d] += vectors[off + d] * w;
         totalWeight += w;
+        if (movies[i].posterPath) {
+          scoredMatches.push({ i, score: w * 0.55 + fameScores[i] * 1.4 });
+        }
       }
     }
     if (totalWeight > 0) {
       l2Normalize(centroid);
       moodVectors.set(preset.id, centroid);
     }
+    scoredMatches.sort((a, b) => b.score - a.score);
+    // Prefer distinct flagship posters across moods so every mood card feels visually unique.
+    const chosen = [];
+    for (const cand of scoredMatches) {
+      if (chosen.length >= 6) break;
+      const id = movies[cand.i].id;
+      if (chosen.length < 2 && usedMoodPosters.has(id) && scoredMatches.length > 10) continue;
+      chosen.push(cand.i);
+      if (chosen.length <= 2) usedMoodPosters.add(id);
+    }
+    moodShowcaseIndices.set(preset.id, chosen);
   }
 
   // Precompute provider counts across the catalog.
@@ -438,6 +463,11 @@ export function createVectorStore({
     return moodVectors.get(moodId) || null;
   }
 
+  function getMoodShowcaseMovies(moodId, limit = 5) {
+    const indices = moodShowcaseIndices.get(moodId) || [];
+    return indices.slice(0, limit).map((idx) => movies[idx]);
+  }
+
   function getSupportedProviders() {
     return KNOWN_PROVIDERS.map((p) => ({
       ...p,
@@ -464,6 +494,7 @@ export function createVectorStore({
     cosineBetweenIndices: (idxA, idxB) => dotPairFlat(vectors, idxA * dim, idxB * dim, dim),
     resolveTitle,
     getMoodVector,
+    getMoodShowcaseMovies,
     getSupportedProviders,
     titleToIndices,
   };
