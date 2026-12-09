@@ -12,6 +12,7 @@ import {
   applyPairwiseUpdate,
   createCalibrationSession,
   DEFAULT_TOTAL_ROUNDS,
+  findSimilarMovies,
   getPublicPair,
   recommendTopK,
   recordVote,
@@ -273,6 +274,36 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       sessionId: body.sessionId,
       recommendations,
     });
+  });
+
+  // Instant "More like this" nearest-neighbor pivot (<2ms in-memory cosine search).
+  router.post('/solo/similar', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const movieId = Number(body.movieId);
+      if (!Number.isFinite(movieId)) {
+        return res.status(400).json({ error: 'bad_request', message: 'Valid movieId required.' });
+      }
+      const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
+      const filter = await enrichFilterWithLocalMedia(rawFilter);
+      const seenSet = new Set(Array.isArray(body.seenIds) ? body.seenIds.map(Number) : []);
+      const recommendations = findSimilarMovies(store, {
+        movieId,
+        filter,
+        excludedIds: seenSet,
+        k: 3,
+      });
+      if (!recommendations) {
+        return res.status(404).json({ error: 'movie_not_found', message: 'Film not found in catalog.' });
+      }
+      const seed = store.getMovieById(movieId);
+      return res.json({
+        seedTitle: seed?.title ?? null,
+        recommendations,
+      });
+    } catch (err) {
+      res.status(400).json({ error: 'bad_request', message: err.message });
+    }
   });
 
   router.close = () => {

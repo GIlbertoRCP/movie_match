@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import ContextBar from './ContextBar';
-import { useGame, roomCodeFromUrl } from '../game/GameContext';
+import { useGame, roomCodeFromUrl } from '../game/useGame';
 import { errorMessage } from '../game/errors';
 import { inputClass, primaryButton, secondaryButton, quietButton, mutedText } from './ui';
 

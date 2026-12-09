@@ -104,5 +104,15 @@ describe('Solo REST API integration', () => {
 
     expect(rerolled.recommendations).toHaveLength(3);
     expect(rerolled.recommendations.map((r) => r.movie.id)).not.toContain(firstId);
+
+    // "More like this" nearest-neighbor pivot.
+    const similar = await fetch(`${baseUrl}/api/solo/similar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ movieId: 496243 }),
+    }).then((r) => r.json());
+    expect(similar.seedTitle).toBe('Parasite');
+    expect(similar.recommendations).toHaveLength(3);
+    expect(similar.recommendations.map((r) => r.movie.id)).not.toContain(496243);
   });
 });

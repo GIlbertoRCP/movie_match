@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
-import { useGame } from '../../game/GameContext';
+import { useGame } from '../../game/useGame';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
   fetchPoolCount,
   fetchProviders,
+  fetchSimilarMovies,
   readPreferredProviders,
   readRegion,
   readSavedMovies,
@@ -235,6 +236,30 @@ export default function GameScreens() {
     }
   }, [solo, soloBusy]);
 
+  const handleSoloMoreLikeThis = useCallback(
+    async (movie) => {
+      setSoloActionBusyId(movie.id);
+      setSoloError(null);
+      try {
+        const res = await fetchSimilarMovies({ movieId: movie.id, filters, seenIds });
+        setSolo((prev) =>
+          prev
+            ? {
+                ...prev,
+                recommendations: res.recommendations,
+                pivotTitle: res.seedTitle || movie.title,
+              }
+            : prev
+        );
+      } catch (err) {
+        setSoloError(err.code || err.message || 'bad_request');
+      } finally {
+        setSoloActionBusyId(null);
+      }
+    },
+    [filters, seenIds]
+  );
+
   const handleSoloAction = useCallback(
     async (action, movieId) => {
       if (!solo?.sessionId) return;
@@ -374,11 +399,17 @@ export default function GameScreens() {
           <div className="w-full max-w-3xl space-y-8">
             <div className="text-center">
               <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
-                Tonight&apos;s top picks
+                {solo.pivotTitle ? `More like ${solo.pivotTitle}` : 'Tonight’s top picks'}
               </h1>
               <p className={`mt-2 text-sm ${mutedText}`}>
-                Converged from {solo.poolSize?.toLocaleString() ?? 'curated'} watchable films in{' '}
-                <span className="font-serif tabular-nums">{solo.totalRounds}</span> rounds.
+                {solo.pivotTitle
+                  ? 'Nearest semantic neighbors from your filtered catalog.'
+                  : (
+                    <>
+                      Converged from {solo.poolSize?.toLocaleString() ?? 'curated'} watchable films in{' '}
+                      <span className="font-serif tabular-nums">{solo.totalRounds}</span> rounds.
+                    </>
+                  )}
               </p>
               {tasteTags.length > 0 && (
                 <div className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Inferred taste signal">
@@ -403,6 +434,7 @@ export default function GameScreens() {
               onMarkSeen={(id) => handleSoloAction('mark_seen', id)}
               onReroll={(id) => handleSoloAction('not_tonight', id)}
               onToggleSave={handleToggleSave}
+              onMoreLikeThis={handleSoloMoreLikeThis}
             />
 
             <div className="flex flex-wrap justify-center gap-3 pt-2">

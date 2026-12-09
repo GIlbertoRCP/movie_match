@@ -80,6 +80,13 @@ export function submitSoloAction({ sessionId, action, movieId }) {
   });
 }
 
+export function fetchSimilarMovies({ movieId, filters, seenIds }) {
+  return request('/solo/similar', {
+    method: 'POST',
+    body: JSON.stringify({ movieId, filters, seenIds }),
+  });
+}
+
 // On-demand official YouTube trailer lookup via the server's cached TMDB proxy.
 export async function fetchMovieTrailer(movieId) {
   const data = await request(`/tmdb/videos/${encodeURIComponent(movieId)}`);

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bookmark,
   Check,
+  Compass,
   Copy,
   ExternalLink,
   EyeOff,
@@ -55,6 +56,7 @@ export default function MatchBreakdown({
   onMarkSeen,
   onReroll,
   onToggleSave,
+  onMoreLikeThis = null,
   // Optional multiplayer consensus props
   isMultiplayer = false,
   you = null,
@@ -375,6 +377,18 @@ export default function MatchBreakdown({
                       >
                         <RefreshCw size={14} aria-hidden="true" />
                         Not tonight (reroll)
+                      </button>
+                    )}
+
+                    {onMoreLikeThis && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onMoreLikeThis(movie)}
+                        className={`${quietButton} text-xs cursor-pointer`}
+                      >
+                        <Compass size={14} aria-hidden="true" />
+                        More like this
                       </button>
                     )}
                   </div>

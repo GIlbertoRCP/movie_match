@@ -1,13 +1,12 @@
 // Client-side multiplayer room state (Socket.io) for MovieMatch v2.
 // Only used when a user opts into "Watch with someone" or opens a ?room=CODE link.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { BACKEND_URL } from '../config';
+import { GameContext } from './useGame';
 
 const SESSION_KEY = 'movie-match:v2-session';
 const ACK_TIMEOUT_MS = 8_000;
-
-export const GameContext = createContext(null);
 
 function readSession() {
   try {
@@ -32,11 +31,6 @@ function setRoomInUrl(code) {
   if (code) url.searchParams.set('room', code);
   else url.searchParams.delete('room');
   window.history.replaceState(null, '', url);
-}
-
-export function roomCodeFromUrl() {
-  const code = new URLSearchParams(window.location.search).get('room') || '';
-  return code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 }
 
 export function GameProvider({ children }) {
@@ -164,10 +158,4 @@ export function GameProvider({ children }) {
   );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;
-}
-
-export function useGame() {
-  const context = useContext(GameContext);
-  if (!context) throw new Error('useGame must be used within a GameProvider');
-  return context;
 }

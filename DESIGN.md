@@ -1,6 +1,6 @@
 ---
 name: Movie Match
-description: A live multiplayer movie guessing game on a warm stone ground, set in ink and serif numerals.
+description: A solo-first active-learning movie discovery and group consensus engine on a warm stone ground, set in ink and serif numerals.
 colors:
   ground-light: "#FBF9F5"
   ground-light-glow: "#F5F1E8"
@@ -148,9 +148,9 @@ components:
 
 **Creative North Star: "The Late Screening Programme"**
 
-Movie Match looks like a printed programme handed out at a small repertory cinema: warm paper, black ink, a serif for anything worth reading aloud (titles, room codes, scores, the seconds left) and a quiet sans for everything you operate. The interface is deliberately colourless so that the only colour on screen is the clue itself: a pixelated poster, a still crop, or a synopsis with its names inked out. Everything else steps back to let a player read the clue and answer fast.
+Movie Match looks like a printed programme handed out at a small repertory cinema: warm paper, black ink, a serif for anything worth reading aloud (film titles, room codes, match percentages, years, runtimes) and a quiet sans for everything you operate. The interface is deliberately colourless so that the only colour on screen is the film artwork itself: the 2:3 movie posters in pairwise calibration and the ranked top-3 reveal. Everything else steps back to let a viewer compare two vibes and converge on tonight's film in 30 seconds.
 
-Density is low and the layout is a single column. Screens are short, centred, and one decision deep: a name and two ways in on the home screen, a giant room code in the lobby, a clue with a clock and a guess field in a round, a ranked list at the end. State is carried by ink inversion rather than hue: a solved player, a selected option, a confirmed guess and the reconnect banner all flip to solid ink with paper-coloured text.
+Density is calm and structured: a solo-first front door with mood presets and a collapsible utility drawer, a two-card pairwise comparison screen (`PairwiseRound`), an explainable top-3 breakdown (`MatchBreakdown`), and an optional multiplayer lobby and Nash Social Welfare reveal. State is carried by ink inversion rather than hue: an active mood/provider pill, a finished player chip, a saved film, a selected consensus rule, and the reconnect banner all flip to solid ink with paper-coloured text.
 
 Light and dark are equal citizens. Dark is the same programme read under the house lights down: a near-black warm ground with paper ink, never a blue-black or a neon scheme. The theme is applied before first paint and follows the OS until the player chooses.
 

@@ -12,6 +12,21 @@ const RUNTIME_OPTIONS = [
 
 const ROUND_OPTIONS = [5, 6, 7];
 
+const SAMPLE_WATCHLIST = [
+  'Parasite (2019)',
+  'Arrival (2016)',
+  'Spirited Away (2001)',
+  'In the Mood for Love (2000)',
+  'The Grand Budapest Hotel (2014)',
+  'Whiplash (2014)',
+  'No Country for Old Men (2007)',
+  'Knives Out (2019)',
+  'Past Lives (2023)',
+  'The Holdovers (2023)',
+  'Zodiac (2007)',
+  'Everything Everywhere All at Once (2022)',
+].join('\n');
+
 function pillClass(active) {
   return `inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
     active
@@ -370,14 +385,27 @@ export default function ContextBar({
               <h3 id="watchlist-heading" className="text-sm font-medium text-stone-800 dark:text-stone-200">
                 Clear your watchlist (Letterboxd CSV or paste titles)
               </h3>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className={`${secondaryButton} py-1.5 px-3 text-xs`}
-              >
-                <Upload size={14} aria-hidden="true" />
-                Upload CSV
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={parsing}
+                  onClick={() => {
+                    setWatchlistText(SAMPLE_WATCHLIST);
+                    handleParseText(SAMPLE_WATCHLIST);
+                  }}
+                  className={`${quietButton} text-xs cursor-pointer`}
+                >
+                  Try sample list
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                >
+                  <Upload size={14} aria-hidden="true" />
+                  Upload CSV
+                </button>
+              </div>
               <input
                 ref={fileRef}
                 type="file"
@@ -398,13 +426,23 @@ export default function ContextBar({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className={`text-xs ${mutedText}`}>
                 {watchlistInfo ? (
-                  <span>
-                    Matched{' '}
-                    <strong className="font-medium text-stone-900 dark:text-stone-100">
-                      {watchlistInfo.matchedIds.length} of {watchlistInfo.total}
-                    </strong>{' '}
-                    ({Math.round(watchlistInfo.matchRate * 100)}%) — calibration locked to your list.
-                  </span>
+                  <div className="space-y-0.5">
+                    <p>
+                      Matched{' '}
+                      <strong className="font-medium text-stone-900 dark:text-stone-100">
+                        {watchlistInfo.matchedIds.length} of {watchlistInfo.total}
+                      </strong>{' '}
+                      ({Math.round(watchlistInfo.matchRate * 100)}%) — calibration locked to your list.
+                    </p>
+                    {watchlistInfo.unmatched?.length > 0 && (
+                      <p className="opacity-80">
+                        Not in catalog: {watchlistInfo.unmatched.slice(0, 4).join(', ')}
+                        {watchlistInfo.unmatched.length > 4
+                          ? ` +${watchlistInfo.unmatched.length - 4} more`
+                          : ''}
+                      </p>
+                    )}
+                  </div>
                 ) : parseError ? (
                   <span>{parseError}</span>
                 ) : (

@@ -672,3 +672,80 @@ export function getPublicPair(store, session) {
   const [idxA, idxB] = session.currentPair;
   return [toPublicMovie(store.movies[idxA]), toPublicMovie(store.movies[idxB])];
 }
+
+// Instant nearest-neighbor lookup ("More like this") using the in-memory
+// Float32Array embeddings, with franchise deduplication and filter support.
+export function findSimilarMovies(
+  store,
+  { movieId, filter = {}, excludedIds = new Set(), k = 3 }
+) {
+  const seedIdx = store.getIndexById(movieId);
+  if (seedIdx < 0) return null;
+
+  const { movies, vectors, dim, fameScores } = store;
+  const seedMovie = movies[seedIdx];
+  const seedVec = store.getVector(seedIdx);
+
+  const allExcluded = new Set(excludedIds);
+  allExcluded.add(seedMovie.id);
+
+  let eligible = store.filterIndices(filter, allExcluded);
+  if (eligible.length === 0) {
+    // Fallback to full catalog if filters exclude all neighbors.
+    eligible = store.filterIndices({}, allExcluded);
+  }
+  if (eligible.length === 0) return [];
+
+  const sims = store.scoreCandidates(seedVec, eligible);
+  const scored = eligible.map((idx, i) => {
+    const sim = sims[i];
+    const rankScore = sim + 0.14 * fameScores[idx];
+    const matchPct = Math.min(98, Math.max(60, Math.round(55 + 43 * sigmoid(2.8 * (sim - 0.25)))));
+    return { idx, sim, rankScore, matchPct };
+  });
+  scored.sort((a, b) => b.rankScore - a.rankScore);
+
+  const chosen = [];
+  for (const cand of scored) {
+    if (chosen.length >= k) break;
+    const candTitle = movies[cand.idx].title;
+    if (sharesFranchise(seedMovie.title, candTitle) && scored.length > k + 5) continue;
+    const dup = chosen.some(
+      (prev) =>
+        sharesFranchise(movies[prev.idx].title, candTitle) ||
+        dotPairFlat(vectors, prev.idx * dim, cand.idx * dim, dim) > 0.72
+    );
+    if (dup && scored.length > k + 5) continue;
+    chosen.push(cand);
+  }
+
+  const seedGenres = new Set(seedMovie.genres || []);
+  const seedKeywords = new Set((seedMovie.keywords || []).map((kw) => kw.toLowerCase()));
+
+  return chosen.map((item) => {
+    const m = movies[item.idx];
+    const sharedGenres = (m.genres || []).filter((g) => seedGenres.has(g));
+    const sharedKw = (m.keywords || []).filter((kw) => seedKeywords.has(kw.toLowerCase()));
+    const matchingTags = [
+      ...sharedGenres,
+      ...sharedKw,
+      ...(m.genres || []).filter((g) => !sharedGenres.includes(g)),
+    ].slice(0, 4);
+    const pacingFit = [m.decade, m.runtime ? `${m.runtime}m` : m.runtimeBucket]
+      .filter(Boolean)
+      .join(' · ');
+
+    return {
+      movie: toPublicMovie(m),
+      score: Number(item.sim.toFixed(4)),
+      matchPct: item.matchPct,
+      whyItWon: {
+        matchPct: item.matchPct,
+        matchingTags,
+        pacingFit,
+        influencingVotes: [],
+        summary: `Semantic neighbor to ${seedMovie.title} (${sharedGenres.slice(0, 2).join(' & ') || 'matching tone'}).`,
+      },
+    };
+  });
+}

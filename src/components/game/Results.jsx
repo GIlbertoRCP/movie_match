@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LogOut, RotateCcw, Loader2 } from 'lucide-react';
 import ThemeToggle from '../ThemeToggle';
 import MatchBreakdown from '../MatchBreakdown';
-import { useGame } from '../../game/GameContext';
+import { useGame } from '../../game/useGame';
 import { errorMessage } from '../../game/errors';
 import { primaryButton, quietButton, mutedText } from '../ui';
 

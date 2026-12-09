@@ -2,11 +2,11 @@ import React, { useRef, useState } from 'react';
 import { Check, Copy, Crown, LogOut, Play, Share2, Loader2, Upload } from 'lucide-react';
 import ThemeToggle from '../ThemeToggle';
 import ContextBar from '../ContextBar';
-import { useGame } from '../../game/GameContext';
+import { useGame } from '../../game/useGame';
 import { errorMessage } from '../../game/errors';
 import { inputClass, primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
 
-export function shareLink(code) {
+function shareLink(code) {
   const url = new URL(window.location.href);
   url.search = `?room=${code}`;
   url.hash = '';
