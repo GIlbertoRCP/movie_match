@@ -6,7 +6,7 @@ import { useGame } from '../../game/GameContext';
 import { errorMessage } from '../../game/errors';
 import { primaryButton, quietButton, mutedText } from '../ui';
 
-export default function Results({ savedIds, onToggleSave }) {
+export default function Results({ savedIds, onToggleSave, region = 'US' }) {
   const { room, me, startCalibration, setConsensusMode, excludeRoomMovie, leave } = useGame();
   const [starting, setStarting] = useState(false);
   const [busyMovieId, setBusyMovieId] = useState(null);
@@ -68,6 +68,7 @@ export default function Results({ savedIds, onToggleSave }) {
             recommendations={recommendations}
             savedIds={savedIds}
             busyMovieId={busyMovieId}
+            region={region}
             onMarkSeen={(id) => handleExclude(id, 'mark_seen')}
             onReroll={(id) => handleExclude(id, 'not_tonight')}
             onToggleSave={onToggleSave}

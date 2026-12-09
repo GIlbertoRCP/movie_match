@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, SkipForward, Loader2, Undo2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, SkipForward, Loader2, Undo2 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import PlayerChips from './game/PlayerChips';
 import { quietButton, secondaryButton, mutedText } from './ui';
@@ -24,103 +24,139 @@ const LANG_LABELS = {
 };
 
 function FilmCard({ film, side, shortcut, disabled, onChoose }) {
+  const [expanded, setExpanded] = useState(false);
   const tags = [...(film.genres || []).slice(0, 2), ...(film.keywords || []).slice(0, 2)].slice(0, 4);
   const providers = [...(film.providers?.flatrate || []), ...(film.providers?.free || [])].slice(0, 2);
   const foreignLang =
     film.language && film.language !== 'en'
       ? LANG_LABELS[film.language.toLowerCase()] || film.language.toUpperCase()
       : null;
+  const hasMoreDetails = Boolean(film.overview && film.overview !== film.toneHook) || (film.cast?.length ?? 0) > 0;
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onChoose}
-      className="group relative flex w-full flex-col text-left rounded-2xl border border-stone-300 bg-white/55 p-3.5 sm:p-4 transition-colors hover:border-stone-900 hover:bg-stone-100/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 disabled:opacity-50 dark:border-stone-700 dark:bg-stone-900/45 dark:hover:border-stone-100 dark:hover:bg-stone-800/60 cursor-pointer"
-    >
-      <div className="flex gap-3.5 sm:flex-col sm:gap-3">
-        {/* Poster: the single elevated object & only colour on screen */}
-        <div className="relative w-24 shrink-0 sm:w-full aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 shadow-[0_18px_40px_-18px_rgba(28,25,23,0.45)]">
-          {film.posterUrl ? (
-            <img
-              src={film.posterUrl}
-              alt={`${film.title} poster`}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-              loading="eager"
-            />
-          ) : (
-            <div className="grid h-full w-full place-items-center p-3 text-center font-serif text-lg text-stone-600 dark:text-stone-400">
-              {film.title}
-            </div>
-          )}
-          <span
-            aria-hidden="true"
-            className="hidden sm:inline-flex absolute right-2.5 top-2.5 items-center justify-center rounded-md bg-stone-900/85 px-2 py-0.5 text-xs font-medium text-stone-50 backdrop-blur-xs dark:bg-stone-100/90 dark:text-stone-900"
-          >
-            {shortcut}
-          </span>
-        </div>
-
-        {/* Film metadata */}
-        <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
-          <div>
-            <h2 className="font-serif text-xl sm:text-2xl leading-snug text-stone-900 dark:text-stone-50 text-balance">
-              {film.title}
-            </h2>
-            <p className={`mt-0.5 text-xs sm:text-sm tabular-nums ${mutedText}`}>
-              <span className="font-serif text-sm sm:text-base">{film.year ?? '—'}</span>
-              {film.runtime ? (
-                <>
-                  {' · '}
-                  <span className="font-serif text-sm sm:text-base">{film.runtime}m</span>
-                </>
-              ) : null}
-              {film.voteAverage ? (
-                <>
-                  {' · '}
-                  <span className="font-serif text-sm sm:text-base">{film.voteAverage.toFixed(1)}</span>
-                </>
-              ) : null}
-              {foreignLang ? ` · ${foreignLang}` : ''}
-              {film.directors?.[0] ? ` · ${film.directors[0]}` : ''}
-            </p>
-            {film.toneHook && (
-              <p className="mt-2 line-clamp-3 text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
-                {film.toneHook}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1.5 pt-1">
-            {tags.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full border border-stone-300 px-2 py-0.5 text-[11px] text-stone-600 dark:border-stone-700 dark:text-stone-400"
-                  >
-                    {tag}
-                  </span>
-                ))}
+    <div className="group relative flex w-full flex-col rounded-2xl border border-stone-300 bg-white/55 transition-colors hover:border-stone-900 hover:bg-stone-100/70 dark:border-stone-700 dark:bg-stone-900/45 dark:hover:border-stone-100 dark:hover:bg-stone-800/60">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onChoose}
+        className="flex flex-1 flex-col p-3.5 sm:p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 rounded-2xl disabled:opacity-50 cursor-pointer"
+      >
+        <div className="flex gap-3.5 sm:flex-col sm:gap-3 w-full">
+          {/* Poster: the single elevated object & only colour on screen */}
+          <div className="relative w-24 shrink-0 sm:w-full aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 shadow-[0_18px_40px_-18px_rgba(28,25,23,0.45)]">
+            {film.posterUrl ? (
+              <img
+                src={film.posterUrl}
+                alt={`${film.title} poster`}
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                loading="eager"
+              />
+            ) : (
+              <div className="grid h-full w-full place-items-center p-3 text-center font-serif text-lg text-stone-600 dark:text-stone-400">
+                {film.title}
               </div>
             )}
-            {providers.length > 0 && (
-              <p className={`text-[11px] ${mutedText}`}>
-                Streaming on {providers.map((p) => p.name).join(', ')}
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-flex absolute right-2.5 top-2.5 items-center justify-center rounded-md bg-stone-900/85 px-2 py-0.5 text-xs font-medium text-stone-50 backdrop-blur-xs dark:bg-stone-100/90 dark:text-stone-900"
+            >
+              {shortcut}
+            </span>
+          </div>
+
+          {/* Film metadata */}
+          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+            <div>
+              <h2 className="font-serif text-xl sm:text-2xl leading-snug text-stone-900 dark:text-stone-50 text-balance">
+                {film.title}
+              </h2>
+              <p className={`mt-0.5 text-xs sm:text-sm tabular-nums ${mutedText}`}>
+                <span className="font-serif text-sm sm:text-base">{film.year ?? '—'}</span>
+                {film.runtime ? (
+                  <>
+                    {' · '}
+                    <span className="font-serif text-sm sm:text-base">{film.runtime}m</span>
+                  </>
+                ) : null}
+                {film.voteAverage ? (
+                  <>
+                    {' · '}
+                    <span className="font-serif text-sm sm:text-base">{film.voteAverage.toFixed(1)}</span>
+                  </>
+                ) : null}
+                {foreignLang ? ` · ${foreignLang}` : ''}
+                {film.directors?.[0] ? ` · ${film.directors[0]}` : ''}
               </p>
-            )}
+              {film.toneHook && (
+                <p className="mt-2 line-clamp-3 text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
+                  {film.toneHook}
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              {tags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full border border-stone-300 px-2 py-0.5 text-[11px] text-stone-600 dark:border-stone-700 dark:text-stone-400"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {providers.length > 0 && (
+                <p className={`text-[11px] ${mutedText}`}>
+                  Streaming on {providers.map((p) => p.name).join(', ')}
+                </p>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      </button>
 
-      {/* Subtle inverted-ink choose cue on hover */}
-      <div className="mt-3 hidden sm:flex items-center justify-between border-t border-stone-200 pt-2.5 text-xs dark:border-stone-800">
-        <span className={mutedText}>{side === 'left' ? 'Choose left' : 'Choose right'}</span>
-        <span className="rounded-full px-2.5 py-0.5 font-medium text-stone-800 group-hover:bg-stone-900 group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-stone-100 dark:group-hover:text-stone-900 transition-colors">
+      {/* Expandable synopsis + cast peek (does not trigger vote) */}
+      {expanded && (
+        <div className="border-t border-stone-200 px-3.5 py-3 text-xs space-y-1.5 dark:border-stone-800 sm:px-4">
+          {film.overview && (
+            <p className="leading-relaxed text-stone-700 dark:text-stone-300">{film.overview}</p>
+          )}
+          {film.cast?.length > 0 && (
+            <p className={mutedText}>
+              <span className="font-medium text-stone-800 dark:text-stone-200">Cast:</span>{' '}
+              {film.cast.join(', ')}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Card footer: Synopsis peek toggle + inverted-ink choose cue */}
+      <div className="flex items-center justify-between border-t border-stone-200 px-3.5 py-2 text-xs dark:border-stone-800 sm:px-4">
+        {hasMoreDetails ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            aria-expanded={expanded}
+            className={`inline-flex items-center gap-1 py-0.5 ${mutedText} hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer focus:outline-none focus-visible:underline`}
+          >
+            {expanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+            {expanded ? 'Hide details' : 'Synopsis & cast'}
+          </button>
+        ) : (
+          <span className={mutedText}>{side === 'left' ? 'Left pick' : 'Right pick'}</span>
+        )}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onChoose}
+          className="rounded-full px-2.5 py-0.5 font-medium text-stone-800 group-hover:bg-stone-900 group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-stone-100 dark:group-hover:text-stone-900 transition-colors cursor-pointer disabled:opacity-40"
+        >
           This vibe
-        </span>
+        </button>
       </div>
-    </button>
+    </div>
   );
 }
 

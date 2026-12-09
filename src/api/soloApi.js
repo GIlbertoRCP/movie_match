@@ -6,6 +6,19 @@ import { BACKEND_API } from '../config';
 const SAVED_KEY = 'movie-match:saved';
 const SEEN_KEY = 'movie-match:seen';
 const PROVIDERS_KEY = 'movie-match:providers';
+const REGION_KEY = 'movie-match:region';
+
+export const SUPPORTED_REGIONS = [
+  { code: 'US', label: 'United States' },
+  { code: 'CA', label: 'Canada' },
+  { code: 'GB', label: 'United Kingdom' },
+  { code: 'AU', label: 'Australia' },
+  { code: 'DE', label: 'Germany' },
+  { code: 'FR', label: 'France' },
+  { code: 'ES', label: 'Spain' },
+  { code: 'MX', label: 'Mexico' },
+  { code: 'JP', label: 'Japan' },
+];
 
 async function request(path, options = {}) {
   const res = await fetch(`${BACKEND_API}${path}`, {
@@ -138,6 +151,23 @@ export function readPreferredProviders() {
 export function writePreferredProviders(ids) {
   try {
     localStorage.setItem(PROVIDERS_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore
+  }
+}
+
+export function readRegion() {
+  try {
+    const val = localStorage.getItem(REGION_KEY);
+    return val && /^[A-Z]{2}$/.test(val) ? val : 'US';
+  } catch {
+    return 'US';
+  }
+}
+
+export function writeRegion(code) {
+  try {
+    localStorage.setItem(REGION_KEY, code);
   } catch {
     // ignore
   }

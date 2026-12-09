@@ -30,6 +30,9 @@ export default function HomeScreen({
   watchlistInfo,
   onWatchlistChange,
   livePoolSize = null,
+  region = 'US',
+  onChangeRegion = null,
+  initialMultiOpen = false,
   onStartSolo,
   onStartSavedList,
   soloStarting,
@@ -41,7 +44,7 @@ export default function HomeScreen({
 }) {
   const { createRoom, joinRoom, notice, savedName, connected } = useGame();
   const initialCode = roomCodeFromUrl();
-  const [multiOpen, setMultiOpen] = useState(Boolean(initialCode));
+  const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
   const [savedOpen, setSavedOpen] = useState(false);
   const [copiedSaved, setCopiedSaved] = useState(false);
   const [name, setName] = useState(savedName);
@@ -213,6 +216,8 @@ export default function HomeScreen({
               watchlistInfo={watchlistInfo}
               onWatchlistChange={onWatchlistChange}
               poolSize={livePoolSize}
+              region={region}
+              onChangeRegion={onChangeRegion}
             />
 
             {/* Primary One-Click Solo CTA */}

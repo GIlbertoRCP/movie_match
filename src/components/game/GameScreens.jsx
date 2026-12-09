@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, RotateCcw, WifiOff } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
 import { useGame } from '../../game/GameContext';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
   fetchPoolCount,
   fetchProviders,
   readPreferredProviders,
+  readRegion,
   readSavedMovies,
   readSeenIds,
   startSoloCalibration,
@@ -13,6 +14,7 @@ import {
   submitSoloVote,
   undoSoloVote,
   writePreferredProviders,
+  writeRegion,
   writeSavedMovies,
   writeSeenIds,
 } from '../../api/soloApi';
@@ -22,7 +24,7 @@ import MatchBreakdown from '../MatchBreakdown';
 import ThemeToggle from '../ThemeToggle';
 import Lobby from './Lobby';
 import Results from './Results';
-import { primaryButton, quietButton, mutedText } from '../ui';
+import { primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
 
 function ReconnectingBanner() {
   return (
@@ -70,6 +72,8 @@ export default function GameScreens() {
   }));
   const [watchlistInfo, setWatchlistInfo] = useState(null);
   const [livePoolSize, setLivePoolSize] = useState(null);
+  const [region, setRegion] = useState(readRegion);
+  const [openMultiOnHome, setOpenMultiOnHome] = useState(false);
 
   // Local saved & seen persistence
   const [savedMovies, setSavedMovies] = useState(readSavedMovies);
@@ -85,7 +89,7 @@ export default function GameScreens() {
 
   useEffect(() => {
     let active = true;
-    fetchProviders('US')
+    fetchProviders(region)
       .then((data) => {
         if (active) setMeta(data);
       })
@@ -95,6 +99,11 @@ export default function GameScreens() {
     return () => {
       active = false;
     };
+  }, [region]);
+
+  const handleChangeRegion = useCallback((nextRegion) => {
+    setRegion(nextRegion);
+    writeRegion(nextRegion);
   }, []);
 
   // Live pool preview count as filters or seen list change (debounced 120ms).
@@ -272,7 +281,7 @@ export default function GameScreens() {
     if (room.phase === 'lobby') {
       screen = <Lobby meta={meta} />;
     } else if (room.phase === 'consensus') {
-      screen = <Results savedIds={savedIds} onToggleSave={handleToggleSave} />;
+      screen = <Results savedIds={savedIds} onToggleSave={handleToggleSave} region={region} />;
     } else {
       const calib = room.calibration;
       screen = (
@@ -337,6 +346,12 @@ export default function GameScreens() {
 
   // --- Solo Results Breakdown ---
   if (solo && solo.done) {
+    const tasteTags = [
+      ...new Set(
+        (solo.recommendations || []).flatMap((r) => r.whyItWon?.matchingTags || [])
+      ),
+    ].slice(0, 5);
+
     return (
       <div className="min-h-dvh ambient-bg flex flex-col">
         <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-4 sm:px-6">
@@ -345,8 +360,9 @@ export default function GameScreens() {
             onClick={() => {
               setSolo(null);
               setSoloError(null);
+              setOpenMultiOnHome(false);
             }}
-            className={quietButton}
+            className={`${quietButton} cursor-pointer`}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             Adjust filters
@@ -364,18 +380,32 @@ export default function GameScreens() {
                 Converged from {solo.poolSize?.toLocaleString() ?? 'curated'} watchable films in{' '}
                 <span className="font-serif tabular-nums">{solo.totalRounds}</span> rounds.
               </p>
+              {tasteTags.length > 0 && (
+                <div className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Inferred taste signal">
+                  <span className={`self-center text-xs mr-1 ${mutedText}`}>Taste signal:</span>
+                  {tasteTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-full border border-stone-300 px-2.5 py-0.5 text-xs text-stone-700 dark:border-stone-700 dark:text-stone-300"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <MatchBreakdown
               recommendations={solo.recommendations}
               savedIds={savedIds}
               busyMovieId={soloActionBusyId}
+              region={region}
               onMarkSeen={(id) => handleSoloAction('mark_seen', id)}
               onReroll={(id) => handleSoloAction('not_tonight', id)}
               onToggleSave={handleToggleSave}
             />
 
-            <div className="flex justify-center pt-2">
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
               <button
                 type="button"
                 disabled={soloBusy}
@@ -384,6 +414,18 @@ export default function GameScreens() {
               >
                 <RotateCcw size={18} aria-hidden="true" />
                 Run a fresh calibration
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSolo(null);
+                  setSoloError(null);
+                  setOpenMultiOnHome(true);
+                }}
+                className={`${secondaryButton} cursor-pointer`}
+              >
+                <Users size={18} aria-hidden="true" />
+                Watch with someone
               </button>
             </div>
           </div>
@@ -405,6 +447,9 @@ export default function GameScreens() {
       watchlistInfo={watchlistInfo}
       onWatchlistChange={setWatchlistInfo}
       livePoolSize={livePoolSize}
+      region={region}
+      onChangeRegion={handleChangeRegion}
+      initialMultiOpen={openMultiOnHome}
       onStartSolo={handleStartSolo}
       onStartSavedList={handleStartSavedList}
       soloStarting={soloBusy}

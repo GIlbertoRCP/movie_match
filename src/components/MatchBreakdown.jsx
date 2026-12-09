@@ -51,6 +51,7 @@ export default function MatchBreakdown({
   recommendations = [],
   savedIds = new Set(),
   busyMovieId = null,
+  region = 'US',
   onMarkSeen,
   onReroll,
   onToggleSave,
@@ -88,7 +89,7 @@ export default function MatchBreakdown({
   async function handleOpenWatchLink(movie) {
     setWatchLinkBusyId(movie.id);
     try {
-      const link = await fetchMovieWatchLink(movie.id, 'US');
+      const link = await fetchMovieWatchLink(movie.id, region);
       const target = link || `https://www.themoviedb.org/movie/${movie.id}/watch`;
       window.open(target, '_blank', 'noopener,noreferrer');
     } catch {

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { SlidersHorizontal, Upload, X, Check, Loader2, Tv, Clock, ListFilter } from 'lucide-react';
-import { parseWatchlist } from '../api/soloApi';
+import { parseWatchlist, SUPPORTED_REGIONS } from '../api/soloApi';
 import { inputClass, secondaryButton, quietButton, mutedText } from './ui';
 
 const RUNTIME_OPTIONS = [
@@ -27,6 +27,8 @@ export default function ContextBar({
   watchlistInfo, // { matchedIds, matched, unmatched, total, matchRate } | null
   onWatchlistChange,
   poolSize = null,
+  region = 'US',
+  onChangeRegion = null,
   compact = false,
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -232,12 +234,32 @@ export default function ContextBar({
 
           {/* 1. Playable-Right-Now Streaming Providers */}
           <section className="space-y-2.5" aria-labelledby="providers-heading">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="providers-heading" className="flex items-center gap-1.5 text-sm font-medium text-stone-800 dark:text-stone-200">
                 <Tv size={15} aria-hidden="true" />
                 Where you watch
               </h3>
-              <span className={`text-xs ${mutedText}`}>Leave blank for entire catalog</span>
+              <div className="flex items-center gap-2">
+                {onChangeRegion && (
+                  <label className="inline-flex items-center gap-1.5 text-xs">
+                    <span className="sr-only">Streaming region</span>
+                    <select
+                      value={region}
+                      onChange={(e) => onChangeRegion(e.target.value)}
+                      className="rounded-lg border border-stone-300 bg-white/80 px-2 py-1 text-xs text-stone-800 dark:border-stone-700 dark:bg-stone-900/80 dark:text-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
+                    >
+                      {SUPPORTED_REGIONS.map((r) => (
+                        <option key={r.code} value={r.code}>
+                          {r.code} · {r.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <span className={`hidden sm:inline text-xs ${mutedText}`}>
+                  Leave blank for all
+                </span>
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {providers.map((p) => (
