@@ -2,19 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
-  Command,
-  Film,
   SlidersHorizontal,
   Sparkles,
   Trophy,
-  UserCircle2,
-  Users,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import PosterVault3D from './PosterVault3D';
-import { useAuth } from '../context/auth';
+import TopNav from './TopNav';
 import { cinemaAudio } from '../utils/cinemaFx';
 import { tagChip, tungstenButton } from './ui';
 
@@ -35,12 +29,12 @@ const VAULT_MOODS = [
 export default function CinemaLanding({
   vaultFilms = [],
   catalogCount = 3772,
+  archiveCount = 0,
   soundEnabled = false,
   onToggleSound,
   onOpenCmdK,
-  onEnterApp, // (action: 'start_solo' | 'console' | 'bracket' | 'multiplayer', opts?: { moodPreset?, seedMovie? }) => void
+  onEnterApp, // (action: 'start_solo' | 'console' | 'bracket' | 'multiplayer' | 'archive' | 'friends', opts?: { moodPreset?, seedMovie? }) => void
 }) {
-  const { user, friendsData, setAuthModalOpen } = useAuth();
   const [selectedMood, setSelectedMood] = useState(null);
   const [hoveredMood, setHoveredMood] = useState(null);
   const [hoveredFilm, setHoveredFilm] = useState(null);
@@ -114,82 +108,23 @@ export default function CinemaLanding({
         }}
       />
 
-      {/* Minimalist Top Bar */}
-      <header className="relative z-30 flex items-center justify-between px-4 pt-4 sm:px-8 sm:pt-5">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E59A4D]/50 bg-[#E59A4D]/15 text-[#E59A4D]">
-            <Film size={15} aria-hidden="true" />
-          </span>
-          <div>
-            <p className="font-serif text-lg leading-none text-stone-50">Movie Match</p>
-            <p className="mt-0.5 text-[10px] font-mono uppercase tracking-[0.18em] text-stone-400">
-              3D Poster Vault · {catalogCount.toLocaleString()} Films
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={onOpenCmdK}
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-700/70 bg-[#141210]/75 px-3 py-1.5 text-xs text-stone-300 backdrop-blur-sm hover:border-[#E59A4D]/60 hover:text-stone-50 transition-colors cursor-pointer"
-          >
-            <Command size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">Search</span>
-            <kbd className="font-mono text-[10px] text-stone-400">⌘K</kbd>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => triggerLaunch('multiplayer')}
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-700/70 bg-[#141210]/75 px-3 py-1.5 text-xs text-stone-200 backdrop-blur-sm hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
-          >
-            <Users size={13} aria-hidden="true" />
-            <span className="hidden sm:inline">Watch Party</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={soundEnabled ? 'Mute cinema foley sound' : 'Enable cinema foley sound'}
-            className={`inline-flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-sm transition-colors cursor-pointer ${
-              soundEnabled
-                ? 'border-[#E59A4D]/70 bg-[#E59A4D]/20 text-[#E59A4D]'
-                : 'border-stone-700/70 bg-[#141210]/75 text-stone-400 hover:text-stone-100'
-            }`}
-          >
-            {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => (user ? triggerLaunch('friends') : setAuthModalOpen(true))}
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-700/70 bg-[#141210]/75 px-3 py-1.5 text-xs text-stone-200 backdrop-blur-sm hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
-          >
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt="" className="h-4 w-4 rounded-full object-cover" />
-            ) : (
-              <UserCircle2 size={14} aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{user ? `@${user.handle}` : 'Sign in'}</span>
-            {friendsData?.incomingRequests?.length > 0 && (
-              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E59A4D] px-1 text-[10px] font-bold text-[#141210]">
-                {friendsData.incomingRequests.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => triggerLaunch('console')}
-            className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3.5 py-1.5 text-xs font-medium text-stone-950 hover:bg-[#E59A4D] transition-colors cursor-pointer"
-          >
-            <SlidersHorizontal size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">Filters &amp; Console</span>
-            <span className="sm:hidden">Console</span>
-          </button>
-        </div>
-      </header>
+      {/* Unified Architectural Cinema Masthead */}
+      <TopNav
+        surface="vault"
+        activeTab="vault"
+        catalogCount={catalogCount}
+        archiveCount={archiveCount}
+        soundEnabled={soundEnabled}
+        onToggleSound={onToggleSound}
+        onOpenCmdK={onOpenCmdK}
+        onSelectTab={(tab) => {
+          if (tab === 'vault') return;
+          if (tab === 'calibrate') triggerLaunch('console');
+          else if (tab === 'party') triggerLaunch('multiplayer');
+          else if (tab === 'archive') triggerLaunch('archive');
+          else if (tab === 'friends') triggerLaunch('friends');
+        }}
+      />
 
       {/* Top Editorial Whisper Title (cleanly above the 3D poster arc) */}
       <div className="relative z-20 px-4 pt-3 sm:pt-4 text-center pointer-events-none">

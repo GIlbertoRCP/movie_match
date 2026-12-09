@@ -2,21 +2,14 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
-  Bookmark,
   CalendarClock,
-  Command,
-  Compass,
-  Film,
   Loader2,
   Sparkles,
   Trophy,
-  UserCircle2,
   Users,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
-import ThemeToggle from './ThemeToggle';
+import TopNav from './TopNav';
 import ContextBar from './ContextBar';
 import ScreeningRoom from './ScreeningRoom';
 import { useGame, roomCodeFromUrl } from '../game/useGame';
@@ -178,7 +171,7 @@ export default function HomeScreen({
   onClearSeen,
 }) {
   const { createRoom, joinRoom, notice, savedName, connected } = useGame();
-  const { user, friendsData, setAuthModalOpen } = useAuth();
+  const { user } = useAuth();
   const initialCode = roomCodeFromUrl();
   const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
   const [roomDrawerOpen, setRoomDrawerOpen] = useState(initialRoomDrawerOpen);
@@ -236,104 +229,33 @@ export default function HomeScreen({
 
   return (
     <div className="min-h-dvh ambient-bg flex flex-col">
-      {/* Editorial Top Bar */}
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 pt-5 sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900">
-            <Film size={15} aria-hidden="true" />
-          </span>
-          <span className="font-serif text-xl tracking-tight text-stone-900 dark:text-stone-50">
-            Movie Match
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {onOpenStage && (
-            <button
-              type="button"
-              onClick={onOpenStage}
-              className={`${quietButton} cursor-pointer`}
-              title="Open Curved 3D IMAX Poster Vault"
-            >
-              <Compass size={15} className="text-tungsten" aria-hidden="true" />
-              <span className="hidden md:inline">3D Vault</span>
-            </button>
-          )}
-          {onOpenCmdK && (
-            <button
-              type="button"
-              onClick={onOpenCmdK}
-              className={`${quietButton} cursor-pointer`}
-              title="Command Palette (⌘K)"
-            >
-              <Command size={14} aria-hidden="true" />
-              <span className="hidden sm:inline font-mono text-xs">⌘K</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setMultiOpen((o) => !o)}
-            aria-expanded={multiOpen}
-            className={`${quietButton} cursor-pointer ${
-              multiOpen ? 'bg-stone-900 text-stone-50 hover:bg-stone-800 hover:text-stone-50 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-200 dark:hover:text-stone-900' : ''
-            }`}
-          >
-            <Users size={15} aria-hidden="true" />
-            <span>Watch Party</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDrawerTab(null);
-              setRoomDrawerOpen(true);
-            }}
-            className={`${quietButton} cursor-pointer`}
-          >
-            <Bookmark size={15} aria-hidden="true" />
-            <span className="hidden sm:inline">Screening Room</span>
-            {archiveCount > 0 && (
-              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-tungsten-soft border border-tungsten px-1 font-serif text-[10px] tabular-nums text-tungsten">
-                {archiveCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (user) {
-                setDrawerTab('friends');
-                setRoomDrawerOpen(true);
-              } else {
-                setAuthModalOpen(true);
-              }
-            }}
-            className={`${quietButton} cursor-pointer`}
-          >
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt="" className="h-4.5 w-4.5 rounded-full object-cover" />
-            ) : (
-              <UserCircle2 size={15} className={user ? 'text-tungsten' : ''} aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{user ? `@${user.handle}` : 'Sign in'}</span>
-            {friendsData?.incomingRequests?.length > 0 && (
-              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-tungsten px-1 text-[10px] font-bold text-stone-50 dark:text-[#141210]">
-                {friendsData.incomingRequests.length}
-              </span>
-            )}
-          </button>
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-label={soundEnabled ? 'Mute cinema foley sound' : 'Enable cinema foley sound'}
-              className={`${quietButton} px-2 cursor-pointer`}
-            >
-              {soundEnabled ? <Volume2 size={15} className="text-tungsten" /> : <VolumeX size={15} />}
-            </button>
-          )}
-          <ThemeToggle />
-        </div>
-      </header>
+      {/* Unified Architectural Cinema Masthead */}
+      <TopNav
+        surface="app"
+        activeTab={roomDrawerOpen ? 'archive' : multiOpen ? 'party' : 'calibrate'}
+        catalogCount={meta?.catalogCount || null}
+        archiveCount={archiveCount}
+        soundEnabled={soundEnabled}
+        onToggleSound={onToggleSound}
+        onOpenCmdK={onOpenCmdK}
+        onSelectTab={(tab) => {
+          if (tab === 'vault') {
+            onOpenStage?.();
+          } else if (tab === 'calibrate') {
+            setMultiOpen(false);
+            setRoomDrawerOpen(false);
+          } else if (tab === 'party') {
+            setRoomDrawerOpen(false);
+            setMultiOpen((o) => !o);
+          } else if (tab === 'archive') {
+            setDrawerTab(null);
+            setRoomDrawerOpen(true);
+          } else if (tab === 'friends') {
+            setDrawerTab('friends');
+            setRoomDrawerOpen(true);
+          }
+        }}
+      />
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 pb-12 pt-6 sm:px-6 sm:pt-8 space-y-7">
 

@@ -815,15 +815,20 @@ export default function GameScreens() {
           moodPreset: opts.moodPreset,
           seedMovie: opts.seedMovie,
         });
+      } else if (action === 'archive') {
+        setDrawerTabOnHome(null);
+        setOpenDrawerOnHome(true);
       } else if (action === 'friends') {
         setDrawerTabOnHome('friends');
         setOpenDrawerOnHome(true);
       } else if (action === 'multiplayer') {
+        setOpenDrawerOnHome(false);
         setOpenMultiOnHome(true);
       } else if (action === 'bracket') {
         setFormat('bracket');
         handleStartBracket({ moodPreset: opts.moodPreset });
       } else {
+        setOpenDrawerOnHome(false);
         setOpenMultiOnHome(false);
       }
     },
@@ -1239,6 +1244,7 @@ export default function GameScreens() {
         <CinemaLanding
           vaultFilms={vaultFilms}
           catalogCount={meta?.catalogCount || 3772}
+          archiveCount={savedMovies.length + diary.length + programmes.length}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
           onOpenCmdK={() => setCmdkOpen(true)}
