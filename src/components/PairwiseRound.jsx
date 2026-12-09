@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, SkipForward, Loader2, Undo2 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import PlayerChips from './game/PlayerChips';
-import { quietButton, secondaryButton, mutedText } from './ui';
+import { quietButton, secondaryButton, tagChip, mutedText } from './ui';
 
 const LANG_LABELS = {
   fr: 'French',
@@ -67,26 +67,26 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
 
   return (
     <div
-      className={`group relative flex w-full flex-col rounded-2xl border transition-all duration-200 ${
+      className={`group relative flex w-full flex-col rounded-2xl programme-card transition-all duration-200 ${
         chosen
-          ? 'border-stone-900 bg-stone-100/90 ring-2 ring-stone-900 dark:border-stone-100 dark:bg-stone-800/80 dark:ring-stone-100 scale-[0.99]'
-          : 'border-stone-300/90 bg-white/65 hover:border-stone-900 hover:bg-white/90 dark:border-stone-700/90 dark:bg-stone-900/55 dark:hover:border-stone-200 dark:hover:bg-stone-900/85'
+          ? 'ring-2 ring-stone-900 dark:ring-stone-100 scale-[0.99]'
+          : 'hover:-translate-y-0.5 hover:border-stone-400 dark:hover:border-stone-600'
       }`}
     >
       <button
         type="button"
         disabled={disabled}
         onClick={onChoose}
-        className="flex flex-1 flex-col p-3.5 sm:p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 rounded-2xl disabled:opacity-60 cursor-pointer"
+        className="flex flex-1 flex-col p-4 sm:p-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 rounded-2xl disabled:opacity-60 cursor-pointer"
       >
-        <div className="flex gap-3.5 sm:flex-col sm:gap-3.5 w-full">
-          {/* Poster: the lifted cinema print & only colour on screen */}
+        <div className="flex gap-4 sm:flex-col sm:gap-4 w-full">
+          {/* Poster: 100% pure, unobstructed cinema print */}
           <div className="relative w-28 shrink-0 sm:w-full aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift">
             {film.posterUrl ? (
               <img
                 src={film.posterUrl}
                 alt={`${film.title} poster`}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                 loading="eager"
               />
             ) : (
@@ -95,23 +95,10 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
               </div>
             )}
 
-            {/* Subtle bottom poster metadata scrim */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-stone-950/85 via-stone-950/35 to-transparent px-2.5 pb-2 pt-8 flex items-end justify-between gap-2 text-stone-100">
-              <span className="font-serif text-xs sm:text-sm tabular-nums drop-shadow-xs">
-                {film.year ?? '—'}
-                {film.runtime ? ` · ${film.runtime}m` : ''}
-              </span>
-              {film.voteAverage ? (
-                <span className="rounded-md bg-stone-950/75 px-1.5 py-0.5 font-serif text-xs tabular-nums text-stone-100 backdrop-blur-xs">
-                  ★ {film.voteAverage.toFixed(1)}
-                </span>
-              ) : null}
-            </div>
-
             {/* Desktop keyboard shortcut keycap */}
             <span
               aria-hidden="true"
-              className="hidden sm:inline-flex absolute right-2.5 top-2.5 items-center justify-center rounded-md bg-stone-950/80 px-2 py-0.5 text-xs font-medium text-stone-50 backdrop-blur-xs dark:bg-stone-100/90 dark:text-stone-900"
+              className="hidden sm:inline-flex absolute right-2.5 top-2.5 items-center justify-center rounded-md bg-stone-950/75 px-2 py-0.5 text-xs font-medium text-stone-50 backdrop-blur-xs dark:bg-stone-100/90 dark:text-stone-900"
             >
               {shortcut}
             </span>
@@ -126,15 +113,29 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
             )}
           </div>
 
-          {/* Film editorial copy */}
-          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+          {/* Crisp editorial metadata beneath the poster */}
+          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
             <div>
-              <h2 className="font-serif text-xl sm:text-2xl leading-snug text-stone-900 dark:text-stone-50 text-balance">
-                {film.title}
-              </h2>
-              <p className={`mt-0.5 text-xs ${mutedText}`}>
-                {film.directors?.[0] ? `Dir. ${film.directors[0]}` : 'Feature film'}
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="font-serif text-xl sm:text-2xl leading-snug text-stone-900 dark:text-stone-50 text-balance">
+                  {film.title}
+                </h2>
+                {film.voteAverage ? (
+                  <span className="shrink-0 font-serif text-sm sm:text-base tabular-nums text-stone-700 dark:text-stone-300">
+                    ★ {film.voteAverage.toFixed(1)}
+                  </span>
+                ) : null}
+              </div>
+              <p className={`mt-1 text-xs tabular-nums ${mutedText}`}>
+                <span className="font-serif text-sm">{film.year ?? '—'}</span>
+                {film.runtime ? (
+                  <>
+                    {' · '}
+                    <span className="font-serif text-sm">{film.runtime}m</span>
+                  </>
+                ) : null}
                 {foreignLang ? ` · ${foreignLang}` : ''}
+                {film.directors?.[0] ? ` · ${film.directors[0]}` : ''}
               </p>
               {film.toneHook && (
                 <p className="mt-2 line-clamp-3 text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
@@ -145,12 +146,9 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
 
             <div className="space-y-1.5 pt-1">
               {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1.5">
                   {tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full border border-stone-300/90 px-2 py-0.5 text-[11px] text-stone-600 dark:border-stone-700 dark:text-stone-400"
-                    >
+                    <span key={tag} className={tagChip}>
                       {tag}
                     </span>
                   ))}
@@ -158,7 +156,7 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
               )}
               {providers.length > 0 && (
                 <p className={`text-[11px] ${mutedText}`}>
-                  On {providers.map((p) => p.name).join(', ')}
+                  Streaming on {providers.map((p) => p.name).join(', ')}
                 </p>
               )}
             </div>
@@ -168,7 +166,7 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
 
       {/* Expandable synopsis + cast peek (does not trigger vote) */}
       {expanded && (
-        <div className="border-t border-stone-200 px-3.5 py-3 text-xs space-y-1.5 dark:border-stone-800 sm:px-4">
+        <div className="border-t border-[#EAE4D9] px-4 py-3 text-xs space-y-1.5 dark:border-[#2A2622] sm:px-5">
           {film.overview && (
             <p className="leading-relaxed text-stone-700 dark:text-stone-300">{film.overview}</p>
           )}
@@ -182,7 +180,7 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
       )}
 
       {/* Card footer */}
-      <div className="flex items-center justify-between border-t border-stone-200/80 px-3.5 py-2.5 text-xs dark:border-stone-800 sm:px-4">
+      <div className="flex items-center justify-between border-t border-[#EAE4D9] px-4 py-2.5 text-xs dark:border-[#2A2622] sm:px-5">
         {hasMoreDetails ? (
           <button
             type="button"
@@ -371,7 +369,7 @@ export default function PairwiseRound({
                 {/* Editorial VS Medallion */}
                 <div
                   aria-hidden="true"
-                  className="hidden sm:grid pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-11 w-11 place-items-center rounded-full border border-stone-300 bg-[#FBF9F5] font-serif italic text-base text-stone-700 dark:border-stone-700 dark:bg-[#121110] dark:text-stone-300"
+                  className="hidden sm:grid pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-11 w-11 place-items-center rounded-full border border-[#E5DFD4] bg-[#F6F2EA] font-serif italic text-base text-stone-700 dark:border-[#2B2723] dark:bg-[#11100E] dark:text-stone-300"
                 >
                   vs
                 </div>

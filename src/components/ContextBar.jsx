@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 import {
-  SlidersHorizontal,
   Upload,
   X,
   Check,
@@ -8,7 +7,6 @@ import {
   Tv,
   Clock,
   ListChecks,
-  Sparkles,
 } from 'lucide-react';
 import { parseWatchlist, SUPPORTED_REGIONS } from '../api/soloApi';
 import { inputClass, secondaryButton, quietButton, mutedText } from './ui';
@@ -37,27 +35,28 @@ const SAMPLE_WATCHLIST = [
   'Everything Everywhere All at Once (2022)',
 ].join('\n');
 
-function pillClass(active) {
-  return `inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
+// Borderless warm-stone fill that flips cleanly to solid ink when selected.
+function chipClass(active) {
+  return `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
     active
-      ? 'border-stone-900 bg-stone-900 text-stone-50 dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
-      : 'border-stone-300/90 bg-white/50 text-stone-700 hover:border-stone-500 hover:bg-stone-200/50 dark:border-stone-700 dark:bg-stone-900/40 dark:text-stone-300 dark:hover:border-stone-500 dark:hover:bg-stone-800/60'
+      ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+      : 'bg-[#EFEAE0]/90 text-stone-700 hover:bg-[#E5DEC9] hover:text-stone-900 dark:bg-[#25221E] dark:text-stone-300 dark:hover:bg-[#312D27] dark:hover:text-stone-100'
   }`;
 }
 
 export default function ContextBar({
-  meta, // { providers, decades, moodPresets, localMedia, catalogCount }
+  meta,
   filters,
   onChangeFilters,
-  watchlistInfo, // { matchedIds, matched, unmatched, total, matchRate } | null
+  watchlistInfo,
   onWatchlistChange,
   poolSize = null,
   region = 'US',
   onChangeRegion = null,
   compact = false,
+  primaryAction = null, // optional right-aligned CTA rendered inside the unified bottom dock
 }) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('streaming'); // 'streaming' | 'pace' | 'watchlist'
+  const [openTab, setOpenTab] = useState(null); // null | 'streaming' | 'pace' | 'watchlist'
   const [watchlistText, setWatchlistText] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState(null);
@@ -76,8 +75,9 @@ export default function ContextBar({
     (filters.localMode && filters.localMode !== 'off' ? 1 : 0);
   const paceCount = (filters.maxRuntime ? 1 : 0) + (filters.decades?.length || 0);
   const watchlistCount = filters.watchlistIds?.length || 0;
-  const totalFilterBadges =
-    (streamingCount > 0 ? 1 : 0) + (paceCount > 0 ? 1 : 0) + (watchlistCount > 0 ? 1 : 0);
+  const hasAnyFilter = streamingCount > 0 || paceCount > 0 || watchlistCount > 0 || Boolean(filters.moodPreset);
+
+  const toggleTab = (tabId) => setOpenTab((prev) => (prev === tabId ? null : tabId));
 
   const toggleProvider = (id) => {
     const current = filters.providers || [];
@@ -153,7 +153,7 @@ export default function ContextBar({
     });
   }
 
-  const tabs = [
+  const filterTabs = [
     { id: 'streaming', label: 'Streaming', icon: Tv, count: streamingCount },
     { id: 'pace', label: 'Runtime & Era', icon: Clock, count: paceCount },
     { id: 'watchlist', label: 'Watchlist', icon: ListChecks, count: watchlistCount },
@@ -161,28 +161,16 @@ export default function ContextBar({
 
   return (
     <div className="space-y-4">
-      {/* Quick Mood Presets Strip */}
+      {/* Band 1: Mood Selector Strip */}
       {moodPresets.length > 0 && (
         <div>
-          <div className="flex items-baseline justify-between mb-2.5">
-            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] ${mutedText}`}>
-              <Sparkles size={12} aria-hidden="true" />
-              Optional starting mood
+          <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+            <span className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedText}`}>
+              Set a mood
             </span>
-            {activeMoodObj ? (
-              <div className="flex items-center gap-2 text-xs">
-                <span className={`hidden sm:inline ${mutedText}`}>{activeMoodObj.description}</span>
-                <button
-                  type="button"
-                  onClick={() => onChangeFilters({ ...filters, moodPreset: null })}
-                  className={`underline underline-offset-2 ${mutedText} hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer`}
-                >
-                  Clear
-                </button>
-              </div>
-            ) : (
-              <span className={`text-xs ${mutedText}`}>Or leave blank to explore broadly</span>
-            )}
+            <span className={`text-xs ${mutedText}`}>
+              {activeMoodObj ? activeMoodObj.description : 'Optional — leave blank to explore broadly'}
+            </span>
           </div>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Mood presets">
             {moodPresets.map((m) => (
@@ -191,7 +179,7 @@ export default function ContextBar({
                 type="button"
                 onClick={() => setMood(m.id)}
                 title={m.description}
-                className={pillClass(filters.moodPreset === m.id)}
+                className={chipClass(filters.moodPreset === m.id)}
                 aria-pressed={filters.moodPreset === m.id}
               >
                 {m.label}
@@ -201,115 +189,101 @@ export default function ContextBar({
         </div>
       )}
 
-      {/* Utility Drawer Trigger + Live Pool Readout */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-200/80 pt-3.5 dark:border-stone-800">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen((o) => !o)}
-            aria-expanded={drawerOpen}
-            className={`${secondaryButton} py-2 px-3.5 text-sm cursor-pointer ${
-              drawerOpen ? 'bg-stone-200/60 dark:bg-stone-800/70' : ''
-            }`}
-          >
-            <SlidersHorizontal size={15} aria-hidden="true" />
-            <span>Refine pool</span>
-            {totalFilterBadges > 0 && (
-              <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-stone-900 px-1.5 text-xs font-serif tabular-nums text-stone-50 dark:bg-stone-100 dark:text-stone-900">
-                {totalFilterBadges}
-              </span>
-            )}
-          </button>
-
-          {watchlistInfo?.matchedIds?.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-3 py-1 text-xs text-stone-50 dark:bg-stone-100 dark:text-stone-900">
-              <Check size={12} aria-hidden="true" />
-              Watchlist · {watchlistInfo.matchedIds.length}
+      {/* Band 2: Unified Inline Filter Triggers + Pool Count + Primary CTA Dock */}
+      <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#2A2622]">
+        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Pool filters">
+          {filterTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isOpen = openTab === tab.id;
+            const hasCount = tab.count > 0;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={clearWatchlist}
-                className="ml-0.5 opacity-75 hover:opacity-100 cursor-pointer"
-                aria-label="Clear watchlist"
+                role="tab"
+                aria-selected={isOpen}
+                onClick={() => toggleTab(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
+                  isOpen
+                    ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+                    : hasCount
+                      ? 'bg-[#E5DEC9] text-stone-900 dark:bg-[#312D27] dark:text-stone-100'
+                      : 'bg-transparent text-stone-600 hover:bg-[#EFEAE0] hover:text-stone-900 dark:text-stone-400 dark:hover:bg-[#25221E] dark:hover:text-stone-100'
+                }`}
               >
-                <X size={12} />
+                <Icon size={14} aria-hidden="true" />
+                <span>{tab.label}</span>
+                {hasCount && (
+                  <span
+                    className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-serif text-[11px] tabular-nums ${
+                      isOpen
+                        ? 'bg-stone-50/20 text-stone-50 dark:bg-stone-900/20 dark:text-stone-900'
+                        : 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
               </button>
-            </span>
+            );
+          })}
+
+          {hasAnyFilter && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className={`${quietButton} text-xs cursor-pointer`}
+            >
+              Reset
+            </button>
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
           {typeof poolSize === 'number' && (
             <span className={`text-xs tabular-nums ${mutedText}`}>
               {poolSize === 0 ? (
-                '0 films match — relax a filter'
+                '0 films match'
               ) : (
                 <>
                   <span className="font-serif text-base text-stone-900 dark:text-stone-100">
                     {poolSize.toLocaleString()}
                   </span>{' '}
-                  {poolSize === 1 ? 'film' : 'films'} ready
+                  {poolSize === 1 ? 'film' : 'films'}
                 </>
               )}
             </span>
           )}
+          {primaryAction}
         </div>
       </div>
 
-      {/* Tabbed Utility Drawer */}
-      {drawerOpen && (
-        <div className="rounded-2xl border border-stone-300 bg-white/75 p-4 sm:p-5 space-y-4 dark:border-stone-700 dark:bg-stone-900/65">
-          {/* Drawer Header + Segmented Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3 dark:border-stone-800">
-            <div className="flex flex-wrap rounded-xl border border-stone-300 p-1 dark:border-stone-700" role="tablist">
-              {tabs.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                        : 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60'
-                    }`}
-                  >
-                    <Icon size={13} aria-hidden="true" />
-                    <span>{tab.label}</span>
-                    {tab.count > 0 && (
-                      <span className="font-serif tabular-nums opacity-80">({tab.count})</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1">
-              {totalFilterBadges > 0 && (
-                <button type="button" onClick={resetAllFilters} className={`${quietButton} text-xs cursor-pointer`}>
-                  Reset all
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                className={`${quietButton} cursor-pointer`}
-                aria-label="Close filters"
-              >
-                <X size={15} />
-              </button>
-            </div>
+      {/* Expandable Inline Drawer Panel (opens cleanly to whichever tab was clicked) */}
+      {openTab && (
+        <div className="rounded-xl bg-[#F6F2EA]/90 p-4 space-y-3.5 dark:bg-[#13110F]/90">
+          <div className="flex items-center justify-between">
+            <span className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
+              {openTab === 'streaming'
+                ? 'Playable right now'
+                : openTab === 'pace'
+                  ? 'Runtime, era & depth'
+                  : 'Clear your backlog'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenTab(null)}
+              className={`${quietButton} py-1 px-2 text-xs cursor-pointer`}
+              aria-label="Close filter panel"
+            >
+              Done <X size={13} aria-hidden="true" />
+            </button>
           </div>
 
-          {/* Tab 1: Streaming Providers & Local Media */}
-          {activeTab === 'streaming' && (
+          {openTab === 'streaming' && (
             <section className="space-y-3" aria-label="Streaming providers">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className={`text-xs ${mutedText}`}>
-                  Restrict to services you subscribe to, or leave blank for the full catalog.
+                  Pick your subscriptions, or leave blank to search all films.
                 </p>
                 {onChangeRegion && (
                   <label className="inline-flex items-center gap-1.5 text-xs">
@@ -317,7 +291,7 @@ export default function ContextBar({
                     <select
                       value={region}
                       onChange={(e) => onChangeRegion(e.target.value)}
-                      className="rounded-lg border border-stone-300 bg-white/80 px-2.5 py-1 text-xs text-stone-800 dark:border-stone-700 dark:bg-stone-900/80 dark:text-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
+                      className="rounded-lg bg-white px-2.5 py-1 text-xs text-stone-800 border border-[#E5DFD4] dark:bg-[#1A1816] dark:border-[#2B2723] dark:text-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
                     >
                       {SUPPORTED_REGIONS.map((r) => (
                         <option key={r.code} value={r.code}>
@@ -335,7 +309,7 @@ export default function ContextBar({
                     key={p.id}
                     type="button"
                     onClick={() => toggleProvider(p.id)}
-                    className={pillClass(filters.providers?.includes(p.id))}
+                    className={chipClass(filters.providers?.includes(p.id))}
                     aria-pressed={Boolean(filters.providers?.includes(p.id))}
                   >
                     <span>{p.name}</span>
@@ -347,7 +321,7 @@ export default function ContextBar({
                 <button
                   type="button"
                   onClick={() => onChangeFilters({ ...filters, includeFree: !filters.includeFree })}
-                  className={pillClass(Boolean(filters.includeFree))}
+                  className={chipClass(Boolean(filters.includeFree))}
                   aria-pressed={Boolean(filters.includeFree)}
                 >
                   Free / Ads
@@ -355,7 +329,7 @@ export default function ContextBar({
                 <button
                   type="button"
                   onClick={() => onChangeFilters({ ...filters, includeRent: !filters.includeRent })}
-                  className={pillClass(Boolean(filters.includeRent))}
+                  className={chipClass(Boolean(filters.includeRent))}
                   aria-pressed={Boolean(filters.includeRent)}
                 >
                   Rent / Buy
@@ -363,11 +337,11 @@ export default function ContextBar({
               </div>
 
               {localMedia.enabled && (
-                <div className="pt-2 flex items-center justify-between gap-3 border-t border-stone-200 dark:border-stone-800">
+                <div className="pt-2.5 flex items-center justify-between gap-3 border-t border-[#E5DFD4] dark:border-[#2B2723]">
                   <span className="text-sm text-stone-700 dark:text-stone-300">
                     Local {localMedia.provider === 'plex' ? 'Plex' : 'Jellyfin'} library
                   </span>
-                  <div className="flex rounded-xl border border-stone-300 p-1 dark:border-stone-700">
+                  <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
                     {[
                       { value: 'off', label: 'Off' },
                       { value: 'prioritize', label: 'Boost' },
@@ -377,10 +351,10 @@ export default function ContextBar({
                         key={opt.value}
                         type="button"
                         onClick={() => onChangeFilters({ ...filters, localMode: opt.value })}
-                        className={`rounded-lg px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
                           (filters.localMode || 'off') === opt.value
                             ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                            : 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60'
+                            : 'text-stone-700 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
                         }`}
                       >
                         {opt.label}
@@ -392,21 +366,18 @@ export default function ContextBar({
             </section>
           )}
 
-          {/* Tab 2: Runtime, Era & Calibration Depth */}
-          {activeTab === 'pace' && (
+          {openTab === 'pace' && (
             <section className="space-y-4" aria-label="Runtime, era, and rounds">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <span className="block text-xs font-medium uppercase tracking-[0.08em] text-stone-700 dark:text-stone-300">
-                    Runtime cap
-                  </span>
+                  <span className={`block text-xs font-medium ${mutedText}`}>Runtime cap</span>
                   <div className="flex flex-wrap gap-1.5">
                     {RUNTIME_OPTIONS.map((opt) => (
                       <button
                         key={opt.label}
                         type="button"
                         onClick={() => onChangeFilters({ ...filters, maxRuntime: opt.value })}
-                        className={pillClass((filters.maxRuntime ?? null) === opt.value)}
+                        className={chipClass((filters.maxRuntime ?? null) === opt.value)}
                       >
                         {opt.label}
                       </button>
@@ -415,16 +386,14 @@ export default function ContextBar({
                 </div>
 
                 <div className="space-y-2">
-                  <span className="block text-xs font-medium uppercase tracking-[0.08em] text-stone-700 dark:text-stone-300">
-                    Decades
-                  </span>
+                  <span className={`block text-xs font-medium ${mutedText}`}>Decades</span>
                   <div className="flex flex-wrap gap-1.5">
                     {decades.map((dec) => (
                       <button
                         key={dec}
                         type="button"
                         onClick={() => toggleDecade(dec)}
-                        className={pillClass(filters.decades?.includes(dec))}
+                        className={chipClass(filters.decades?.includes(dec))}
                       >
                         {dec}
                       </button>
@@ -433,14 +402,14 @@ export default function ContextBar({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-t border-stone-200 pt-3.5 dark:border-stone-800">
+              <div className="flex items-center justify-between border-t border-[#E5DFD4] pt-3 dark:border-[#2B2723]">
                 <div>
                   <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
                     Calibration rounds
                   </span>
-                  <p className={`text-xs ${mutedText}`}>5–7 fast pairwise choices (~30s)</p>
+                  <p className={`text-xs ${mutedText}`}>5–7 pairwise choices (~30 seconds)</p>
                 </div>
-                <div className="flex rounded-xl border border-stone-300 p-1 dark:border-stone-700">
+                <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
                   {ROUND_OPTIONS.map((n) => (
                     <button
                       key={n}
@@ -449,7 +418,7 @@ export default function ContextBar({
                       className={`rounded-lg px-3.5 py-1 text-sm font-serif tabular-nums transition-colors cursor-pointer ${
                         (filters.totalRounds || 6) === n
                           ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                          : 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60'
+                          : 'text-stone-700 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
                       }`}
                     >
                       {n}
@@ -460,12 +429,11 @@ export default function ContextBar({
             </section>
           )}
 
-          {/* Tab 3: Watchlist Clearing */}
-          {activeTab === 'watchlist' && (
+          {openTab === 'watchlist' && (
             <section className="space-y-3" aria-label="Watchlist importer">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className={`text-xs ${mutedText}`}>
-                  Drop in a Letterboxd <code className="font-mono">watchlist.csv</code> or paste titles to clear your backlog.
+                  Drop in a Letterboxd <code className="font-mono">watchlist.csv</code> or paste titles.
                 </p>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -509,12 +477,13 @@ export default function ContextBar({
                 <div className={`text-xs ${mutedText}`}>
                   {watchlistInfo ? (
                     <div className="space-y-0.5">
-                      <p>
+                      <p className="inline-flex items-center gap-1.5">
+                        <Check size={13} className="text-stone-900 dark:text-stone-100" aria-hidden="true" />
                         Matched{' '}
                         <strong className="font-medium text-stone-900 dark:text-stone-100">
                           {watchlistInfo.matchedIds.length} of {watchlistInfo.total}
                         </strong>{' '}
-                        ({Math.round(watchlistInfo.matchRate * 100)}%) — locked to your list.
+                        ({Math.round(watchlistInfo.matchRate * 100)}%) — calibration locked to your list.
                       </p>
                       {watchlistInfo.unmatched?.length > 0 && (
                         <p className="opacity-80">

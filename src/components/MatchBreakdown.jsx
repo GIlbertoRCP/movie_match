@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchMovieTrailer, fetchMovieWatchLink } from '../api/soloApi';
-import { secondaryButton, quietButton, mutedText } from './ui';
+import { secondaryButton, quietButton, tagChip, mutedText } from './ui';
 
 const CONSENSUS_MODE_OPTIONS = [
   { id: 'nash', label: 'Balanced', hint: 'Nash Social Welfare — penalizes polarizing picks' },
@@ -120,7 +120,7 @@ function ActionRow({
         className={`inline-flex items-center gap-1.5 rounded-xl ${pad} text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
           trailerOpen
             ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-            : 'border border-stone-300 text-stone-800 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800/60'
+            : 'bg-[#EFEAE0]/90 text-stone-800 hover:bg-[#E5DEC9] dark:bg-[#25221E] dark:text-stone-200 dark:hover:bg-[#312D27]'
         }`}
       >
         {trailerOpen ? <X size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
@@ -148,7 +148,7 @@ function ActionRow({
           className={`inline-flex items-center gap-1.5 rounded-xl ${pad} text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
             isSaved
               ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-              : 'border border-stone-300 text-stone-800 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800/60'
+              : 'bg-[#EFEAE0]/90 text-stone-800 hover:bg-[#E5DEC9] dark:bg-[#25221E] dark:text-stone-200 dark:hover:bg-[#312D27]'
           }`}
         >
           {isSaved ? <Check size={13} aria-hidden="true" /> : <Bookmark size={13} aria-hidden="true" />}
@@ -290,7 +290,7 @@ export default function MatchBreakdown({
     <div className="space-y-6">
       {/* Optional Live Multiplayer Consensus Mode Switcher */}
       {isMultiplayer && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-2xl border border-stone-300 bg-white/65 p-4 dark:border-stone-700 dark:bg-stone-900/55">
+        <div className="programme-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-2xl p-4">
           <div>
             <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Consensus rule</p>
             <p className={`text-xs ${mutedText}`}>
@@ -298,7 +298,7 @@ export default function MatchBreakdown({
             </p>
           </div>
           <div
-            className="flex rounded-xl border border-stone-300 p-1 dark:border-stone-700"
+            className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]"
             role="radiogroup"
             aria-label="Consensus mode"
           >
@@ -333,7 +333,7 @@ export default function MatchBreakdown({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: 'easeOut' }}
         aria-label={`Top pick: ${heroMovie.title}`}
-        className="overflow-hidden rounded-3xl border border-stone-900/80 bg-white/80 dark:border-stone-200/70 dark:bg-stone-900/70"
+        className="programme-card overflow-hidden rounded-3xl"
       >
         {/* Cinematic Backdrop Banner */}
         {heroMovie.backdropUrl && (
@@ -344,7 +344,7 @@ export default function MatchBreakdown({
               aria-hidden="true"
               className="h-full w-full object-cover object-center opacity-90"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#FBF9F5] via-[#FBF9F5]/35 to-stone-950/30 dark:from-[#171513] dark:via-[#171513]/45 dark:to-stone-950/35" />
+            <div className="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-stone-950/35 dark:from-[#1A1816] dark:via-[#1A1816]/40 dark:to-stone-950/35" />
             <div className="absolute left-5 top-4 flex items-center gap-2">
               <span className="rounded-full bg-stone-950/80 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-stone-100 backdrop-blur-xs">
                 Feature Presentation · #1 Pick
@@ -356,7 +356,7 @@ export default function MatchBreakdown({
         <div className={`p-5 sm:p-6 ${heroMovie.backdropUrl ? '-mt-16 sm:-mt-20 relative z-10' : ''}`}>
           <div className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
             {/* Overlapping Lifted 2:3 Poster */}
-            <div className="w-32 sm:w-40 shrink-0 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-2 ring-[#FBF9F5] dark:ring-[#171513]">
+            <div className="w-32 sm:w-40 shrink-0 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-4 ring-white dark:ring-[#1A1816]">
               {heroMovie.posterUrl ? (
                 <img
                   src={heroMovie.posterUrl}
@@ -415,29 +415,24 @@ export default function MatchBreakdown({
                 </p>
               )}
 
-              {/* Why It Won Editorial Panel */}
+              {/* Why It Won Editorial Callout */}
               {heroItem.whyItWon && (
-                <div className="rounded-2xl border border-stone-200 bg-stone-100/70 p-3.5 space-y-2 dark:border-stone-800 dark:bg-stone-950/50">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-stone-900 dark:text-stone-100">
+                <div className="border-l-2 border-stone-900 pl-3.5 py-0.5 space-y-2 dark:border-stone-100">
+                  <p className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
                     Why it won
                   </p>
-                  <p className="text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
+                  <p className="text-sm leading-relaxed text-stone-800 dark:text-stone-200">
                     {heroItem.whyItWon.summary}
                   </p>
                   {heroItem.whyItWon.matchingTags?.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-0.5">
                       {heroItem.whyItWon.matchingTags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full border border-stone-300 bg-white/60 px-2.5 py-0.5 text-[11px] text-stone-700 dark:border-stone-700 dark:bg-stone-900/50 dark:text-stone-300"
-                        >
+                        <span key={tag} className={tagChip}>
                           {tag}
                         </span>
                       ))}
                       {heroItem.whyItWon.pacingFit && (
-                        <span className="rounded-full border border-stone-300 px-2.5 py-0.5 text-[11px] text-stone-600 dark:border-stone-700 dark:text-stone-400">
-                          {heroItem.whyItWon.pacingFit}
-                        </span>
+                        <span className={tagChip}>{heroItem.whyItWon.pacingFit}</span>
                       )}
                     </div>
                   )}
@@ -446,7 +441,7 @@ export default function MatchBreakdown({
                       {heroItem.whyItWon.influencingVotes.map((v) => (
                         <li key={`${v.winnerId}-${v.loserId}`}>
                           • Picked{' '}
-                          <span className="font-medium text-stone-800 dark:text-stone-200">
+                          <span className="font-medium text-stone-900 dark:text-stone-100">
                             {v.winnerTitle}
                           </span>{' '}
                           over {v.loserTitle}
@@ -511,7 +506,7 @@ export default function MatchBreakdown({
               return (
                 <article
                   key={movie.id}
-                  className="flex flex-col justify-between rounded-2xl border border-stone-300/90 bg-white/65 p-4 sm:p-5 dark:border-stone-700/90 dark:bg-stone-900/50"
+                  className="programme-card flex flex-col justify-between rounded-2xl p-4 sm:p-5"
                 >
                   <div className="space-y-3">
                     <div className="flex gap-4 items-start">
@@ -563,17 +558,14 @@ export default function MatchBreakdown({
                     </div>
 
                     {whyItWon && (
-                      <div className="rounded-xl border border-stone-200 bg-stone-100/60 p-3 space-y-1.5 dark:border-stone-800 dark:bg-stone-950/40">
+                      <div className="border-l-2 border-stone-300 pl-3 py-0.5 space-y-1.5 dark:border-stone-700">
                         <p className="text-xs leading-relaxed text-stone-700 dark:text-stone-300">
                           {whyItWon.summary}
                         </p>
                         {whyItWon.matchingTags?.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
+                          <div className="flex flex-wrap gap-1.5">
                             {whyItWon.matchingTags.slice(0, 3).map((tag) => (
-                              <span
-                                key={tag}
-                                className="rounded-full border border-stone-300 px-2 py-0.5 text-[10px] text-stone-600 dark:border-stone-700 dark:text-stone-400"
-                              >
+                              <span key={tag} className={tagChip}>
                                 {tag}
                               </span>
                             ))}

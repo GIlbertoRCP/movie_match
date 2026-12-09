@@ -198,10 +198,7 @@ export default function Lobby({ meta }) {
           </section>
 
           {isHost ? (
-            <section
-              aria-label="Room filters"
-              className="rounded-2xl border border-stone-200 bg-white/40 p-4 dark:border-stone-800 dark:bg-stone-900/30"
-            >
+            <section aria-label="Room filters" className="programme-card rounded-2xl p-4 sm:p-5">
               <ContextBar
                 meta={meta}
                 filters={room.filters || {}}
@@ -215,7 +212,7 @@ export default function Lobby({ meta }) {
           ) : (
             <section
               aria-label="Combined watchlist"
-              className="rounded-2xl border border-stone-200 bg-white/40 p-4 space-y-3 dark:border-stone-800 dark:bg-stone-900/30"
+              className="programme-card rounded-2xl p-4 sm:p-5 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

@@ -24,52 +24,81 @@ const CODE_LENGTH = 4;
 const normalizeCode = (value) =>
   value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
-// Sculptural repertory cinema poster triptych / fan showcasing the live catalog.
+// Pure, unobstructed repertory cinema poster fan — zero text printed over posters.
 function CinemaShowcase({ films = [] }) {
   const featured = films.filter((f) => f.posterUrl).slice(0, 5);
+  const [hovered, setHovered] = useState(null);
   if (featured.length < 3) return null;
 
   const [p0, p1, p2, p3, p4] = featured;
+  const activeCaption = hovered || p0;
 
   return (
-    <div aria-hidden="true">
+    <div className="select-none">
       {/* Desktop sculptural 5-poster cinema collage */}
-      <div className="hidden lg:flex items-center justify-center relative h-[340px] select-none">
-        {p3 && (
-          <figure className="absolute left-2 top-12 w-28 aspect-[2/3] -rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-75 transition-transform duration-500 hover:-translate-y-2 hover:opacity-100 motion-reduce:transition-none">
-            <img src={p3.posterUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-          </figure>
-        )}
-        {p4 && (
-          <figure className="absolute right-2 top-12 w-28 aspect-[2/3] rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-75 transition-transform duration-500 hover:-translate-y-2 hover:opacity-100 motion-reduce:transition-none">
-            <img src={p4.posterUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-          </figure>
-        )}
-        {p1 && (
-          <figure className="absolute left-12 top-7 w-36 aspect-[2/3] -rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-transform duration-500 hover:-translate-y-2 motion-reduce:transition-none">
-            <img src={p1.posterUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-          </figure>
-        )}
-        {p2 && (
-          <figure className="absolute right-12 top-7 w-36 aspect-[2/3] rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-transform duration-500 hover:-translate-y-2 motion-reduce:transition-none">
-            <img src={p2.posterUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-          </figure>
-        )}
-        {p0 && (
-          <figure className="relative z-10 w-44 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-1 ring-stone-900/10 dark:ring-stone-100/15 transition-transform duration-500 hover:-translate-y-2 motion-reduce:transition-none">
-            <img src={p0.posterUrl} alt="" className="h-full w-full object-cover" loading="eager" />
-            <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-stone-950/90 via-stone-950/40 to-transparent px-3 pb-2.5 pt-8 text-stone-100">
-              <p className="font-serif text-sm leading-tight truncate">{p0.title}</p>
-              <p className="text-[11px] text-stone-300 tabular-nums">
-                {p0.year} {p0.genres?.[0] ? `· ${p0.genres[0]}` : ''}
-              </p>
-            </figcaption>
-          </figure>
+      <div className="hidden lg:flex flex-col items-center">
+        <div className="relative flex items-center justify-center h-[300px] w-full">
+          {p3 && (
+            <figure
+              onMouseEnter={() => setHovered(p3)}
+              onMouseLeave={() => setHovered(null)}
+              className="absolute left-4 top-10 w-28 aspect-[2/3] -rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-80 transition-all duration-300 hover:-translate-y-2 hover:opacity-100 hover:z-20 motion-reduce:transition-none"
+            >
+              <img src={p3.posterUrl} alt={p3.title} className="h-full w-full object-cover" loading="lazy" />
+            </figure>
+          )}
+          {p4 && (
+            <figure
+              onMouseEnter={() => setHovered(p4)}
+              onMouseLeave={() => setHovered(null)}
+              className="absolute right-4 top-10 w-28 aspect-[2/3] rotate-12 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift opacity-80 transition-all duration-300 hover:-translate-y-2 hover:opacity-100 hover:z-20 motion-reduce:transition-none"
+            >
+              <img src={p4.posterUrl} alt={p4.title} className="h-full w-full object-cover" loading="lazy" />
+            </figure>
+          )}
+          {p1 && (
+            <figure
+              onMouseEnter={() => setHovered(p1)}
+              onMouseLeave={() => setHovered(null)}
+              className="absolute left-14 top-5 w-36 aspect-[2/3] -rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-all duration-300 hover:-translate-y-2 hover:z-20 motion-reduce:transition-none"
+            >
+              <img src={p1.posterUrl} alt={p1.title} className="h-full w-full object-cover" loading="lazy" />
+            </figure>
+          )}
+          {p2 && (
+            <figure
+              onMouseEnter={() => setHovered(p2)}
+              onMouseLeave={() => setHovered(null)}
+              className="absolute right-14 top-5 w-36 aspect-[2/3] rotate-6 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift transition-all duration-300 hover:-translate-y-2 hover:z-20 motion-reduce:transition-none"
+            >
+              <img src={p2.posterUrl} alt={p2.title} className="h-full w-full object-cover" loading="lazy" />
+            </figure>
+          )}
+          {p0 && (
+            <figure
+              onMouseEnter={() => setHovered(p0)}
+              onMouseLeave={() => setHovered(null)}
+              className="relative z-10 w-44 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-1 ring-stone-900/10 dark:ring-stone-100/15 transition-transform duration-300 hover:-translate-y-2 motion-reduce:transition-none"
+            >
+              <img src={p0.posterUrl} alt={p0.title} className="h-full w-full object-cover" loading="eager" />
+            </figure>
+          )}
+        </div>
+        {activeCaption && (
+          <p className={`mt-2 text-xs ${mutedText}`}>
+            <span className="font-serif italic text-sm text-stone-800 dark:text-stone-200">
+              {activeCaption.title}
+            </span>
+            {activeCaption.year ? (
+              <span className="font-serif tabular-nums"> · {activeCaption.year}</span>
+            ) : null}
+            {activeCaption.genres?.[0] ? ` · ${activeCaption.genres[0]}` : ''}
+          </p>
         )}
       </div>
 
       {/* Mobile / tablet horizontal cinema filmstrip */}
-      <div className="lg:hidden mask-fade-x -mx-4 px-4 overflow-x-auto [scrollbar-width:none]">
+      <div className="lg:hidden mask-fade-x -mx-4 px-4 overflow-x-auto [scrollbar-width:none]" aria-hidden="true">
         <div className="flex justify-center gap-3 py-2 min-w-max">
           {featured.map((film, i) => (
             <figure
@@ -134,6 +163,7 @@ export default function HomeScreen({
   const nameValid = trimmedName.length > 0;
   const codeValid = code.length === CODE_LENGTH;
   const statusMsg = soloError ?? roomError ?? notice;
+  const poolTooSmall = typeof livePoolSize === 'number' && livePoolSize < 2;
 
   async function runRoomAction(kind, action) {
     setPending(kind);
@@ -160,20 +190,26 @@ export default function HomeScreen({
       {/* Editorial Top Bar */}
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 pt-5 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-stone-300 bg-white/60 text-stone-900 dark:border-stone-700 dark:bg-stone-900/60 dark:text-stone-100">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900">
             <Film size={15} aria-hidden="true" />
           </span>
-          <span className="font-serif text-lg tracking-tight text-stone-900 dark:text-stone-50">
+          <span className="font-serif text-xl tracking-tight text-stone-900 dark:text-stone-50">
             Movie Match
           </span>
-          {meta?.catalogCount ? (
-            <span className={`hidden sm:inline text-xs tabular-nums ${mutedText}`}>
-              · {meta.catalogCount.toLocaleString()} films
-            </span>
-          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMultiOpen((o) => !o)}
+            aria-expanded={multiOpen}
+            className={`${quietButton} cursor-pointer ${
+              multiOpen ? 'bg-stone-900 text-stone-50 hover:bg-stone-800 hover:text-stone-50 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-stone-200 dark:hover:text-stone-900' : ''
+            }`}
+          >
+            <Users size={15} aria-hidden="true" />
+            <span>Watch with someone</span>
+          </button>
           {savedMovies.length > 0 && (
             <button
               type="button"
@@ -201,14 +237,11 @@ export default function HomeScreen({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 pb-12 pt-6 sm:px-6 sm:pt-8 space-y-8">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 pb-12 pt-6 sm:px-6 sm:pt-8 space-y-7">
         {/* Saved List Drawer (if toggled) */}
         {savedOpen && savedMovies.length > 0 && (
-          <section
-            aria-label="Saved movies"
-            className="rounded-2xl border border-stone-300 bg-white/75 p-4 sm:p-5 dark:border-stone-700 dark:bg-stone-900/65"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-2.5 dark:border-stone-800">
+          <section aria-label="Saved movies" className="programme-card rounded-2xl p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4D9] pb-3 dark:border-[#2A2622]">
               <h2 className="font-serif text-xl text-stone-900 dark:text-stone-50">
                 Saved to watch
               </h2>
@@ -244,7 +277,7 @@ export default function HomeScreen({
                 </button>
               </div>
             </div>
-            <ul className="divide-y divide-stone-200 dark:divide-stone-800">
+            <ul className="divide-y divide-[#EAE4D9] dark:divide-[#2A2622]">
               {savedMovies.map((m) => (
                 <li key={m.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                   <div className="flex items-center gap-3 min-w-0">
@@ -279,73 +312,19 @@ export default function HomeScreen({
           </section>
         )}
 
-        {/* Editorial Split Hero: Masthead + Sculptural Poster Triptych */}
-        <section className="grid items-center gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
-          <div className="order-2 lg:order-1 space-y-5 text-center lg:text-left">
-            <p className={`text-[11px] font-medium uppercase tracking-[0.16em] ${mutedText}`}>
-              Tonight&apos;s Screening Programme
-            </p>
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.5rem] leading-[1.08] tracking-[-0.02em] text-stone-900 dark:text-stone-50 text-balance">
-              Find tonight&apos;s <span className="italic">film</span> in thirty seconds.
-            </h1>
-            <p className={`max-w-xl mx-auto lg:mx-0 text-base leading-relaxed ${mutedText}`}>
-              Skip endless scrolling. Make{' '}
-              <span className="font-serif text-lg tabular-nums text-stone-900 dark:text-stone-100">
-                {filters.totalRounds || 6}
-              </span>{' '}
-              fast pairwise choices to calibrate your mood and converge on 3 watchable picks—solo, or with friends via Nash consensus.
-            </p>
-
-            {/* Primary Actions */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
-              <button
-                type="button"
-                disabled={soloStarting || (typeof livePoolSize === 'number' && livePoolSize < 2)}
-                onClick={onStartSolo}
-                className={`${primaryButton} px-6 py-3.5 text-base cursor-pointer`}
-              >
-                {soloStarting ? (
-                  <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                ) : (
-                  <Sparkles size={18} aria-hidden="true" />
-                )}
-                {soloStarting
-                  ? 'Picking your opening pair…'
-                  : typeof livePoolSize === 'number' && livePoolSize < 2
-                    ? 'Relax a filter to start'
-                    : 'Start solo calibration'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMultiOpen((o) => !o)}
-                aria-expanded={multiOpen}
-                className={`${secondaryButton} px-5 py-3.5 cursor-pointer`}
-              >
-                <Users size={18} aria-hidden="true" />
-                Watch with someone
-              </button>
-            </div>
-          </div>
-
-          <div className="order-1 lg:order-2">
-            <CinemaShowcase films={showcaseFilms} />
-          </div>
-        </section>
-
         {/* Optional Multiplayer Room Panel */}
         {multiOpen && (
           <section
             aria-labelledby="multiplayer-heading"
-            className="rounded-2xl border border-stone-900/20 bg-white/75 p-5 sm:p-6 dark:border-stone-200/20 dark:bg-stone-900/65"
+            className="programme-card rounded-2xl p-5 sm:p-6"
           >
             <div className="flex items-start justify-between gap-3 mb-5">
               <div>
-                <p className={`text-[11px] font-medium uppercase tracking-[0.12em] ${mutedText}`}>
+                <p className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedText}`}>
                   Multiplayer Consensus Room
                 </p>
                 <h2 id="multiplayer-heading" className="mt-0.5 font-serif text-2xl sm:text-3xl text-stone-900 dark:text-stone-50">
-                  Calibrate together, avoid polarizing picks
+                  Calibrate together, skip the polarizing picks
                 </h2>
                 <p className={`mt-1 text-sm ${mutedText}`}>
                   Everyone answers {filters.totalRounds || 6} pairs independently on their phone; we merge vectors with Nash Social Welfare.
@@ -362,10 +341,10 @@ export default function HomeScreen({
             </div>
 
             <div className="grid gap-5 md:grid-cols-2 md:items-end">
-              <form onSubmit={handleCreate} className="space-y-3">
+              <form onSubmit={handleCreate} className="space-y-2.5">
                 <label
                   htmlFor="player-name"
-                  className="block text-sm font-medium text-stone-700 dark:text-stone-300"
+                  className="block text-xs font-medium uppercase tracking-[0.08em] text-stone-600 dark:text-stone-400"
                 >
                   Your name
                 </label>
@@ -386,19 +365,19 @@ export default function HomeScreen({
                     className={`${primaryButton} shrink-0 cursor-pointer`}
                   >
                     {pending === 'create' ? (
-                      <Loader2 size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                     ) : (
-                      <Users size={18} aria-hidden="true" />
+                      <Users size={16} aria-hidden="true" />
                     )}
                     {pending === 'create' ? 'Creating…' : 'Create room'}
                   </button>
                 </div>
               </form>
 
-              <form onSubmit={handleJoin} className="space-y-3">
+              <form onSubmit={handleJoin} className="space-y-2.5">
                 <label
                   htmlFor="room-code"
-                  className="block text-sm font-medium text-stone-700 dark:text-stone-300"
+                  className="block text-xs font-medium uppercase tracking-[0.08em] text-stone-600 dark:text-stone-400"
                 >
                   Or join with a 4-letter code
                 </label>
@@ -421,7 +400,7 @@ export default function HomeScreen({
                     className={`${secondaryButton} shrink-0 cursor-pointer`}
                   >
                     {pending === 'join' ? 'Joining…' : 'Join'}
-                    {pending !== 'join' && <ArrowRight size={18} aria-hidden="true" />}
+                    {pending !== 'join' && <ArrowRight size={16} aria-hidden="true" />}
                   </button>
                 </div>
               </form>
@@ -433,10 +412,34 @@ export default function HomeScreen({
           </section>
         )}
 
-        {/* Zero-Friction Calibration Console (Mood + Tabbed Utility Drawer) */}
+        {/* Editorial Split Hero: Masthead + Pure Poster Collage */}
+        <section className="grid items-center gap-6 lg:grid-cols-[1.12fr_0.88fr] lg:gap-10">
+          <div className="order-2 lg:order-1 space-y-4 text-center lg:text-left">
+            <p className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${mutedText}`}>
+              Tonight&apos;s Screening Programme
+              {meta?.catalogCount ? ` · ${meta.catalogCount.toLocaleString()} Films` : ''}
+            </p>
+            <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.6rem] leading-[1.06] tracking-[-0.02em] text-stone-900 dark:text-stone-50 text-balance">
+              Find tonight&apos;s <span className="italic">film</span> in thirty seconds.
+            </h1>
+            <p className={`max-w-lg mx-auto lg:mx-0 text-base leading-relaxed ${mutedText}`}>
+              Skip endless scrolling. Make{' '}
+              <span className="font-serif text-lg tabular-nums text-stone-900 dark:text-stone-100">
+                {filters.totalRounds || 6}
+              </span>{' '}
+              fast pairwise choices to calibrate your taste and converge on 3 watchable picks—solo or with friends.
+            </p>
+          </div>
+
+          <div className="order-1 lg:order-2">
+            <CinemaShowcase films={showcaseFilms} />
+          </div>
+        </section>
+
+        {/* ONE Unified Calibration Console (Mood + Inline Filters + Pool Count + Primary CTA) */}
         <section
-          aria-label="Calibration filters"
-          className="rounded-2xl border border-stone-300/80 bg-white/55 p-4 sm:p-6 dark:border-stone-800 dark:bg-stone-900/40"
+          aria-label="Calibration console"
+          className="programme-card rounded-2xl p-5 sm:p-6"
         >
           <ContextBar
             meta={meta}
@@ -447,6 +450,28 @@ export default function HomeScreen({
             poolSize={livePoolSize}
             region={region}
             onChangeRegion={onChangeRegion}
+            primaryAction={
+              <button
+                type="button"
+                disabled={soloStarting || poolTooSmall}
+                onClick={onStartSolo}
+                className={`${primaryButton} px-5 py-2.5 text-sm cursor-pointer`}
+              >
+                {soloStarting ? (
+                  <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <Sparkles size={16} aria-hidden="true" />
+                )}
+                <span>
+                  {soloStarting
+                    ? 'Picking opening pair…'
+                    : poolTooSmall
+                      ? 'Relax a filter'
+                      : 'Start calibration'}
+                </span>
+                {!soloStarting && !poolTooSmall && <ArrowRight size={15} aria-hidden="true" />}
+              </button>
+            }
           />
         </section>
 
@@ -460,7 +485,7 @@ export default function HomeScreen({
         {/* Editorial 3-Step Programme Rhythm */}
         <section
           aria-label="How Movie Match works"
-          className="grid gap-4 border-t border-stone-200 pt-7 sm:grid-cols-3 dark:border-stone-800"
+          className="grid gap-6 border-t border-[#E5DFD4] pt-7 sm:grid-cols-3 dark:border-[#2A2622]"
         >
           <div>
             <p className={`font-serif text-lg tabular-nums ${mutedText}`}>01</p>
@@ -493,9 +518,6 @@ export default function HomeScreen({
       </main>
 
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
-        {meta?.catalogCount ? (
-          <span className="tabular-nums">{meta.catalogCount.toLocaleString()} films indexed · </span>
-        ) : null}
         This product uses the TMDB API but is not endorsed or certified by TMDB.
       </footer>
     </div>

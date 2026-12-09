@@ -26,7 +26,7 @@ import MatchBreakdown from '../MatchBreakdown';
 import ThemeToggle from '../ThemeToggle';
 import Lobby from './Lobby';
 import Results from './Results';
-import { primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
+import { primaryButton, secondaryButton, quietButton, tagChip, mutedText } from '../ui';
 
 function ReconnectingBanner() {
   return (
@@ -429,10 +429,7 @@ export default function GameScreens() {
                 <div className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Inferred taste signal">
                   <span className={`self-center text-xs mr-1 ${mutedText}`}>Taste signal:</span>
                   {tasteTags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-full border border-stone-300 px-2.5 py-0.5 text-xs text-stone-700 dark:border-stone-700 dark:text-stone-300"
-                    >
+                    <span key={tag} className={tagChip}>
                       {tag}
                     </span>
                   ))}
