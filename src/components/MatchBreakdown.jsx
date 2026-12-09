@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Bookmark,
   Check,
@@ -16,25 +17,46 @@ import { secondaryButton, quietButton, mutedText } from './ui';
 
 const CONSENSUS_MODE_OPTIONS = [
   { id: 'nash', label: 'Balanced', hint: 'Nash Social Welfare — penalizes polarizing picks' },
-  { id: 'egalitarian', label: 'No Vetoes', hint: 'Max-Min — lifts the lowest player score' },
+  { id: 'egalitarian', label: 'No Vetoes', hint: 'Max-Min — lifts the worst-off player score' },
   { id: 'wildcard', label: 'Wildcard', hint: 'Highest peak — rewards passionate favorites' },
 ];
 
 function CompatibilityBars({ playerScores, you }) {
   if (!Array.isArray(playerScores) || playerScores.length === 0) return null;
+  const minPct = Math.min(...playerScores.map((p) => p.matchPct));
+  const maxPct = Math.max(...playerScores.map((p) => p.matchPct));
+
   return (
-    <div className="mt-3 space-y-1.5 border-t border-stone-200 pt-3 dark:border-stone-800">
-      <p className={`text-[11px] uppercase tracking-[0.06em] ${mutedText}`}>Room compatibility</p>
+    <div className="mt-3.5 space-y-2 border-t border-stone-200/80 pt-3 dark:border-stone-800">
+      <div className="flex items-center justify-between">
+        <p className={`text-[11px] font-medium uppercase tracking-[0.08em] ${mutedText}`}>
+          Room compatibility
+        </p>
+        <span className={`text-[11px] tabular-nums ${mutedText}`}>
+          Floor <strong className="font-serif text-xs text-stone-900 dark:text-stone-100">{minPct}%</strong> · Peak{' '}
+          <strong className="font-serif text-xs text-stone-900 dark:text-stone-100">{maxPct}%</strong>
+        </span>
+      </div>
       {playerScores.map((ps) => {
         const isYou = ps.playerId === you;
         return (
           <div key={ps.playerId} className="flex items-center gap-2.5 text-xs">
+            <span
+              aria-hidden="true"
+              className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold ${
+                isYou
+                  ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+                  : 'bg-stone-200 text-stone-700 dark:bg-stone-800 dark:text-stone-300'
+              }`}
+            >
+              {ps.name.trim().charAt(0).toUpperCase() || '?'}
+            </span>
             <span className={`w-20 truncate ${isYou ? 'font-semibold text-stone-900 dark:text-stone-100' : mutedText}`}>
               {isYou ? `${ps.name} (you)` : ps.name}
             </span>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
               <div
-                className="h-full rounded-full bg-stone-900 transition-[width] duration-300 motion-reduce:transition-none dark:bg-stone-100"
+                className="h-full rounded-full bg-stone-900 transition-[width] duration-500 motion-reduce:transition-none dark:bg-stone-100"
                 style={{ width: `${ps.matchPct}%` }}
               />
             </div>
@@ -44,6 +66,131 @@ function CompatibilityBars({ playerScores, you }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function TrailerDrawer({ movie, trailerState }) {
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-stone-300 bg-stone-950 dark:border-stone-700">
+      {trailerState?.loading ? (
+        <div className="flex items-center justify-center gap-2 py-8 text-xs text-stone-300">
+          <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />
+          Loading official trailer…
+        </div>
+      ) : trailerState?.key ? (
+        <div className="aspect-video w-full">
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${trailerState.key}?rel=0`}
+            title={`${movie.title} — ${trailerState.name}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            className="h-full w-full border-0"
+          />
+        </div>
+      ) : (
+        <div className="py-6 text-center text-xs text-stone-300">
+          No official YouTube trailer available for this title.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActionRow({
+  movie,
+  isSaved,
+  isBusy,
+  trailerOpen,
+  watchLinkBusy,
+  onToggleTrailer,
+  onOpenWatchLink,
+  onToggleSave,
+  onMarkSeen,
+  onReroll,
+  onMoreLikeThis,
+  compact = false,
+}) {
+  const pad = compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-2">
+      <button
+        type="button"
+        onClick={() => onToggleTrailer(movie.id)}
+        className={`inline-flex items-center gap-1.5 rounded-xl ${pad} text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
+          trailerOpen
+            ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+            : 'border border-stone-300 text-stone-800 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800/60'
+        }`}
+      >
+        {trailerOpen ? <X size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+        {trailerOpen ? 'Hide trailer' : 'Trailer'}
+      </button>
+
+      <button
+        type="button"
+        disabled={watchLinkBusy}
+        onClick={() => onOpenWatchLink(movie)}
+        className={`${secondaryButton} ${pad} text-xs cursor-pointer`}
+      >
+        {watchLinkBusy ? (
+          <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        ) : (
+          <ExternalLink size={13} aria-hidden="true" />
+        )}
+        Watch
+      </button>
+
+      {onToggleSave && (
+        <button
+          type="button"
+          onClick={() => onToggleSave(movie)}
+          className={`inline-flex items-center gap-1.5 rounded-xl ${pad} text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
+            isSaved
+              ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+              : 'border border-stone-300 text-stone-800 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800/60'
+          }`}
+        >
+          {isSaved ? <Check size={13} aria-hidden="true" /> : <Bookmark size={13} aria-hidden="true" />}
+          {isSaved ? 'Saved' : 'Save'}
+        </button>
+      )}
+
+      {onMarkSeen && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onMarkSeen(movie.id)}
+          className={`${quietButton} ${pad} text-xs cursor-pointer`}
+        >
+          <EyeOff size={13} aria-hidden="true" />
+          Seen
+        </button>
+      )}
+
+      {onReroll && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onReroll(movie.id)}
+          className={`${quietButton} ${pad} text-xs cursor-pointer`}
+        >
+          <RefreshCw size={13} aria-hidden="true" />
+          Reroll
+        </button>
+      )}
+
+      {onMoreLikeThis && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onMoreLikeThis(movie)}
+          className={`${quietButton} ${pad} text-xs cursor-pointer`}
+        >
+          <Compass size={13} aria-hidden="true" />
+          More like this
+        </button>
+      )}
     </div>
   );
 }
@@ -64,7 +211,7 @@ export default function MatchBreakdown({
   consensusMode = 'nash',
   onChangeConsensusMode = null,
 }) {
-  const [trailers, setTrailers] = useState({}); // movieId -> { loading, key, name, missing }
+  const [trailers, setTrailers] = useState({});
   const [openTrailerId, setOpenTrailerId] = useState(null);
   const [watchLinkBusyId, setWatchLinkBusyId] = useState(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
@@ -134,11 +281,16 @@ export default function MatchBreakdown({
     );
   }
 
+  const [heroItem, ...runnerUps] = recommendations;
+  const heroMovie = heroItem.movie;
+  const heroPct = isMultiplayer ? heroItem.groupScore : heroItem.matchPct;
+  const heroProviders = [...(heroMovie.providers?.flatrate || []), ...(heroMovie.providers?.free || [])];
+
   return (
     <div className="space-y-6">
       {/* Optional Live Multiplayer Consensus Mode Switcher */}
       {isMultiplayer && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-2xl border border-stone-300 bg-white/50 p-3.5 dark:border-stone-700 dark:bg-stone-900/40">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-2xl border border-stone-300 bg-white/65 p-4 dark:border-stone-700 dark:bg-stone-900/55">
           <div>
             <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Consensus rule</p>
             <p className={`text-xs ${mutedText}`}>
@@ -174,57 +326,222 @@ export default function MatchBreakdown({
         </div>
       )}
 
-      {/* Top 3 Ranked Cards */}
-      <ol className="space-y-5" aria-label="Top 3 film recommendations">
-        {recommendations.map((item, idx) => {
-          const { movie, whyItWon } = item;
-          const pct = isMultiplayer ? item.groupScore : item.matchPct;
-          const isSaved = savedIds.has(movie.id);
-          const isHero = idx === 0;
-          const isBusy = busyMovieId === movie.id;
-          const streamProviders = [...(movie.providers?.flatrate || []), ...(movie.providers?.free || [])];
+      {/* HERO #1 — Theatrical Feature Presentation Card */}
+      <motion.article
+        key={heroMovie.id}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: 'easeOut' }}
+        aria-label={`Top pick: ${heroMovie.title}`}
+        className="overflow-hidden rounded-3xl border border-stone-900/80 bg-white/80 dark:border-stone-200/70 dark:bg-stone-900/70"
+      >
+        {/* Cinematic Backdrop Banner */}
+        {heroMovie.backdropUrl && (
+          <div className="relative h-44 sm:h-56 w-full overflow-hidden bg-stone-900">
+            <img
+              src={heroMovie.backdropUrl}
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full object-cover object-center opacity-90"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#FBF9F5] via-[#FBF9F5]/35 to-stone-950/30 dark:from-[#171513] dark:via-[#171513]/45 dark:to-stone-950/35" />
+            <div className="absolute left-5 top-4 flex items-center gap-2">
+              <span className="rounded-full bg-stone-950/80 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-stone-100 backdrop-blur-xs">
+                Feature Presentation · #1 Pick
+              </span>
+            </div>
+          </div>
+        )}
 
-          return (
-            <li
-              key={movie.id}
-              className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
-                isHero
-                  ? 'border-stone-900 bg-white/75 dark:border-stone-200 dark:bg-stone-900/65'
-                  : 'border-stone-300 bg-white/50 dark:border-stone-700 dark:bg-stone-900/40'
-              }`}
-            >
-              <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
-                {/* Poster (the lifted object) */}
-                <div
-                  className={`shrink-0 overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 shadow-[0_18px_40px_-18px_rgba(28,25,23,0.45)] ${
-                    isHero ? 'w-32 sm:w-36 aspect-[2/3]' : 'w-24 sm:w-28 aspect-[2/3]'
-                  }`}
-                >
-                  {movie.posterUrl ? (
-                    <img
-                      src={movie.posterUrl}
-                      alt={`${movie.title} poster`}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="grid h-full w-full place-items-center p-2 text-center font-serif text-sm text-stone-600">
-                      {movie.title}
-                    </div>
+        <div className={`p-5 sm:p-6 ${heroMovie.backdropUrl ? '-mt-16 sm:-mt-20 relative z-10' : ''}`}>
+          <div className="flex flex-col sm:flex-row gap-5 sm:gap-6 items-start">
+            {/* Overlapping Lifted 2:3 Poster */}
+            <div className="w-32 sm:w-40 shrink-0 aspect-[2/3] overflow-hidden rounded-2xl bg-stone-200 dark:bg-stone-800 poster-lift ring-2 ring-[#FBF9F5] dark:ring-[#171513]">
+              {heroMovie.posterUrl ? (
+                <img
+                  src={heroMovie.posterUrl}
+                  alt={`${heroMovie.title} poster`}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="grid h-full w-full place-items-center p-2 text-center font-serif text-base text-stone-600">
+                  {heroMovie.title}
+                </div>
+              )}
+            </div>
+
+            {/* Hero Metadata + Why It Won */}
+            <div className={`min-w-0 flex-1 space-y-3 ${heroMovie.backdropUrl ? 'sm:pt-14' : ''}`}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  {!heroMovie.backdropUrl && (
+                    <span className={`text-[11px] font-medium uppercase tracking-[0.14em] ${mutedText}`}>
+                      Feature Presentation · #1 Pick
+                    </span>
                   )}
+                  <h2 className="font-serif text-3xl sm:text-4xl leading-tight text-stone-900 dark:text-stone-50">
+                    {heroMovie.title}
+                  </h2>
+                  <p className={`mt-1 text-sm ${mutedText}`}>
+                    <span className="font-serif tabular-nums">{heroMovie.year ?? '—'}</span>
+                    {heroMovie.runtime ? (
+                      <>
+                        {' · '}
+                        <span className="font-serif tabular-nums">{heroMovie.runtime}m</span>
+                      </>
+                    ) : null}
+                    {heroMovie.voteAverage ? (
+                      <>
+                        {' · '}
+                        <span className="font-serif tabular-nums">★ {heroMovie.voteAverage.toFixed(1)}</span>
+                      </>
+                    ) : null}
+                    {heroMovie.directors?.[0] ? ` · Dir. ${heroMovie.directors[0]}` : ''}
+                  </p>
                 </div>
 
-                {/* Details + Why It Won */}
-                <div className="min-w-0 flex-1 flex flex-col justify-between gap-3">
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <span className={`text-xs uppercase tracking-[0.06em] ${mutedText}`}>
-                          {idx === 0 ? 'Top pick' : `Pick #${idx + 1}`}
+                {/* Match Medallion */}
+                <div className="shrink-0 rounded-2xl bg-stone-900 px-3.5 py-2 text-center text-stone-50 dark:bg-stone-100 dark:text-stone-900">
+                  <p className="font-serif text-3xl leading-none tabular-nums">{heroPct}%</p>
+                  <p className="mt-0.5 text-[10px] uppercase tracking-[0.1em] opacity-80">
+                    {isMultiplayer ? 'group fit' : 'match'}
+                  </p>
+                </div>
+              </div>
+
+              {heroMovie.overview && (
+                <p className="text-sm leading-relaxed text-stone-700 dark:text-stone-300">
+                  {heroMovie.overview}
+                </p>
+              )}
+
+              {/* Why It Won Editorial Panel */}
+              {heroItem.whyItWon && (
+                <div className="rounded-2xl border border-stone-200 bg-stone-100/70 p-3.5 space-y-2 dark:border-stone-800 dark:bg-stone-950/50">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-stone-900 dark:text-stone-100">
+                    Why it won
+                  </p>
+                  <p className="text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
+                    {heroItem.whyItWon.summary}
+                  </p>
+                  {heroItem.whyItWon.matchingTags?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {heroItem.whyItWon.matchingTags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-stone-300 bg-white/60 px-2.5 py-0.5 text-[11px] text-stone-700 dark:border-stone-700 dark:bg-stone-900/50 dark:text-stone-300"
+                        >
+                          {tag}
                         </span>
-                        <h2 className="font-serif text-2xl sm:text-3xl leading-tight text-stone-900 dark:text-stone-50">
+                      ))}
+                      {heroItem.whyItWon.pacingFit && (
+                        <span className="rounded-full border border-stone-300 px-2.5 py-0.5 text-[11px] text-stone-600 dark:border-stone-700 dark:text-stone-400">
+                          {heroItem.whyItWon.pacingFit}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {heroItem.whyItWon.influencingVotes?.length > 0 && (
+                    <ul className={`space-y-0.5 pt-0.5 text-xs ${mutedText}`}>
+                      {heroItem.whyItWon.influencingVotes.map((v) => (
+                        <li key={`${v.winnerId}-${v.loserId}`}>
+                          • Picked{' '}
+                          <span className="font-medium text-stone-800 dark:text-stone-200">
+                            {v.winnerTitle}
+                          </span>{' '}
+                          over {v.loserTitle}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {isMultiplayer && <CompatibilityBars playerScores={heroItem.playerScores} you={you} />}
+
+              {heroProviders.length > 0 ? (
+                <p className={`text-xs ${mutedText}`}>
+                  Watch right now on{' '}
+                  <span className="font-medium text-stone-900 dark:text-stone-100">
+                    {heroProviders.map((p) => p.name).join(', ')}
+                  </span>
+                </p>
+              ) : heroMovie.providers?.hasRent ? (
+                <p className={`text-xs ${mutedText}`}>Available to rent or buy digitally</p>
+              ) : null}
+
+              <ActionRow
+                movie={heroMovie}
+                isSaved={savedIds.has(heroMovie.id)}
+                isBusy={busyMovieId === heroMovie.id}
+                trailerOpen={openTrailerId === heroMovie.id}
+                watchLinkBusy={watchLinkBusyId === heroMovie.id}
+                onToggleTrailer={handleToggleTrailer}
+                onOpenWatchLink={handleOpenWatchLink}
+                onToggleSave={onToggleSave}
+                onMarkSeen={onMarkSeen}
+                onReroll={onReroll}
+                onMoreLikeThis={onMoreLikeThis}
+              />
+
+              {openTrailerId === heroMovie.id && (
+                <TrailerDrawer movie={heroMovie} trailerState={trailers[heroMovie.id]} />
+              )}
+            </div>
+          </div>
+        </div>
+      </motion.article>
+
+      {/* RUNNERS-UP #2 & #3 — Editorial 2-Column Programme Grid */}
+      {runnerUps.length > 0 && (
+        <section aria-label="Also on tonight’s programme" className="space-y-3">
+          <p className={`text-[11px] font-medium uppercase tracking-[0.14em] ${mutedText}`}>
+            Also on tonight&apos;s programme
+          </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            {runnerUps.map((item, offset) => {
+              const idx = offset + 1;
+              const { movie, whyItWon } = item;
+              const pct = isMultiplayer ? item.groupScore : item.matchPct;
+              const streamProviders = [
+                ...(movie.providers?.flatrate || []),
+                ...(movie.providers?.free || []),
+              ];
+
+              return (
+                <article
+                  key={movie.id}
+                  className="flex flex-col justify-between rounded-2xl border border-stone-300/90 bg-white/65 p-4 sm:p-5 dark:border-stone-700/90 dark:bg-stone-900/50"
+                >
+                  <div className="space-y-3">
+                    <div className="flex gap-4 items-start">
+                      <div className="w-24 shrink-0 aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift">
+                        {movie.posterUrl ? (
+                          <img
+                            src={movie.posterUrl}
+                            alt={`${movie.title} poster`}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="grid h-full w-full place-items-center p-2 text-center font-serif text-xs text-stone-600">
+                            {movie.title}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className={`text-[11px] uppercase tracking-[0.1em] ${mutedText}`}>
+                            Pick #{idx + 1}
+                          </span>
+                          <span className="font-serif text-2xl leading-none tabular-nums text-stone-900 dark:text-stone-50">
+                            {pct}%
+                          </span>
+                        </div>
+                        <h3 className="mt-0.5 font-serif text-2xl leading-snug text-stone-900 dark:text-stone-50">
                           {movie.title}
-                        </h2>
-                        <p className={`mt-0.5 text-sm ${mutedText}`}>
+                        </h3>
+                        <p className={`mt-0.5 text-xs ${mutedText}`}>
                           <span className="font-serif tabular-nums">{movie.year ?? '—'}</span>
                           {movie.runtime ? (
                             <>
@@ -232,201 +549,80 @@ export default function MatchBreakdown({
                               <span className="font-serif tabular-nums">{movie.runtime}m</span>
                             </>
                           ) : null}
-                          {movie.directors?.[0] ? ` · ${movie.directors[0]}` : ''}
+                          {movie.voteAverage ? (
+                            <>
+                              {' · '}
+                              <span className="font-serif tabular-nums">★ {movie.voteAverage.toFixed(1)}</span>
+                            </>
+                          ) : null}
                         </p>
-                      </div>
-
-                      {/* Match % in Newsreader tabular numerals */}
-                      <div className="shrink-0 text-right">
-                        <p className="font-serif text-3xl leading-none tabular-nums text-stone-900 dark:text-stone-50">
-                          {pct}%
-                        </p>
-                        <p className={`mt-0.5 text-[11px] ${mutedText}`}>
-                          {isMultiplayer ? 'group fit' : 'match'}
-                        </p>
+                        {movie.directors?.[0] && (
+                          <p className={`mt-0.5 text-xs ${mutedText}`}>Dir. {movie.directors[0]}</p>
+                        )}
                       </div>
                     </div>
 
-                    {movie.overview && (
-                      <p className="mt-2.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300 line-clamp-3">
-                        {movie.overview}
-                      </p>
-                    )}
-
-                    {/* Why It Won breakdown */}
                     {whyItWon && (
-                      <div className="mt-3 rounded-xl border border-stone-200 bg-stone-100/50 p-3 space-y-2 dark:border-stone-800 dark:bg-stone-950/40">
-                        <p className="text-xs font-medium text-stone-900 dark:text-stone-100">
-                          Why it won
+                      <div className="rounded-xl border border-stone-200 bg-stone-100/60 p-3 space-y-1.5 dark:border-stone-800 dark:bg-stone-950/40">
+                        <p className="text-xs leading-relaxed text-stone-700 dark:text-stone-300">
+                          {whyItWon.summary}
                         </p>
-                        <p className={`text-xs leading-relaxed ${mutedText}`}>{whyItWon.summary}</p>
                         {whyItWon.matchingTags?.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {whyItWon.matchingTags.map((tag) => (
+                          <div className="flex flex-wrap gap-1">
+                            {whyItWon.matchingTags.slice(0, 3).map((tag) => (
                               <span
                                 key={tag}
-                                className="rounded-full border border-stone-300 px-2 py-0.5 text-[11px] text-stone-700 dark:border-stone-700 dark:text-stone-300"
+                                className="rounded-full border border-stone-300 px-2 py-0.5 text-[10px] text-stone-600 dark:border-stone-700 dark:text-stone-400"
                               >
                                 {tag}
                               </span>
                             ))}
-                            {whyItWon.pacingFit && (
-                              <span className="rounded-full border border-stone-300 px-2 py-0.5 text-[11px] text-stone-600 dark:border-stone-700 dark:text-stone-400">
-                                {whyItWon.pacingFit}
-                              </span>
-                            )}
                           </div>
-                        )}
-                        {whyItWon.influencingVotes?.length > 0 && (
-                          <ul className={`space-y-0.5 text-[11px] ${mutedText}`}>
-                            {whyItWon.influencingVotes.map((v) => (
-                              <li key={`${v.winnerId}-${v.loserId}`}>
-                                • Chose <span className="text-stone-800 dark:text-stone-200">{v.winnerTitle}</span> over{' '}
-                                {v.loserTitle}
-                              </li>
-                            ))}
-                          </ul>
                         )}
                       </div>
                     )}
 
-                    {/* Multiplayer per-player compatibility bars */}
-                    {isMultiplayer && (
-                      <CompatibilityBars playerScores={item.playerScores} you={you} />
-                    )}
+                    {isMultiplayer && <CompatibilityBars playerScores={item.playerScores} you={you} />}
 
-                    {/* Playable right now */}
-                    {streamProviders.length > 0 ? (
-                      <p className={`mt-2.5 text-xs ${mutedText}`}>
-                        Watch now on{' '}
+                    {streamProviders.length > 0 && (
+                      <p className={`text-xs ${mutedText}`}>
+                        On{' '}
                         <span className="font-medium text-stone-800 dark:text-stone-200">
                           {streamProviders.map((p) => p.name).join(', ')}
                         </span>
                       </p>
-                    ) : movie.providers?.hasRent ? (
-                      <p className={`mt-2.5 text-xs ${mutedText}`}>Available to rent or buy digitally</p>
-                    ) : null}
-                  </div>
-
-                  {/* Direct actions */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleTrailer(movie.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
-                        openTrailerId === movie.id
-                          ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                          : 'border border-stone-300 text-stone-800 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800/60'
-                      }`}
-                    >
-                      {openTrailerId === movie.id ? (
-                        <X size={14} aria-hidden="true" />
-                      ) : (
-                        <Play size={14} aria-hidden="true" />
-                      )}
-                      {openTrailerId === movie.id ? 'Hide trailer' : 'Trailer'}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={watchLinkBusyId === movie.id}
-                      onClick={() => handleOpenWatchLink(movie)}
-                      className={`${secondaryButton} py-2 px-3.5 text-xs cursor-pointer`}
-                    >
-                      {watchLinkBusyId === movie.id ? (
-                        <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                      ) : (
-                        <ExternalLink size={14} aria-hidden="true" />
-                      )}
-                      Where to watch
-                    </button>
-
-                    {onToggleSave && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleSave(movie)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
-                          isSaved
-                            ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                            : 'border border-stone-300 text-stone-800 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800/60'
-                        }`}
-                      >
-                        {isSaved ? <Check size={14} aria-hidden="true" /> : <Bookmark size={14} aria-hidden="true" />}
-                        {isSaved ? 'Saved' : 'Save to list'}
-                      </button>
-                    )}
-
-                    {onMarkSeen && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onMarkSeen(movie.id)}
-                        className={`${secondaryButton} py-2 px-3.5 text-xs cursor-pointer`}
-                      >
-                        <EyeOff size={14} aria-hidden="true" />
-                        Mark seen
-                      </button>
-                    )}
-
-                    {onReroll && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onReroll(movie.id)}
-                        className={`${quietButton} text-xs cursor-pointer`}
-                      >
-                        <RefreshCw size={14} aria-hidden="true" />
-                        Not tonight (reroll)
-                      </button>
-                    )}
-
-                    {onMoreLikeThis && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => onMoreLikeThis(movie)}
-                        className={`${quietButton} text-xs cursor-pointer`}
-                      >
-                        <Compass size={14} aria-hidden="true" />
-                        More like this
-                      </button>
                     )}
                   </div>
 
-                  {/* Inline expandable trailer frame */}
-                  {openTrailerId === movie.id && (
-                    <div className="mt-2 overflow-hidden rounded-xl border border-stone-300 bg-stone-950 dark:border-stone-700">
-                      {trailers[movie.id]?.loading ? (
-                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-stone-300">
-                          <Loader2 size={16} className="animate-spin motion-reduce:animate-none" />
-                          Loading official trailer…
-                        </div>
-                      ) : trailers[movie.id]?.key ? (
-                        <div className="aspect-video w-full">
-                          <iframe
-                            src={`https://www.youtube-nocookie.com/embed/${trailers[movie.id].key}?rel=0`}
-                            title={`${movie.title} — ${trailers[movie.id].name}`}
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                            className="h-full w-full border-0"
-                          />
-                        </div>
-                      ) : (
-                        <div className="py-6 text-center text-xs text-stone-300">
-                          No official YouTube trailer available for this title.
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+                  <div className="pt-2">
+                    <ActionRow
+                      movie={movie}
+                      isSaved={savedIds.has(movie.id)}
+                      isBusy={busyMovieId === movie.id}
+                      trailerOpen={openTrailerId === movie.id}
+                      watchLinkBusy={watchLinkBusyId === movie.id}
+                      onToggleTrailer={handleToggleTrailer}
+                      onOpenWatchLink={handleOpenWatchLink}
+                      onToggleSave={onToggleSave}
+                      onMarkSeen={onMarkSeen}
+                      onReroll={onReroll}
+                      onMoreLikeThis={onMoreLikeThis}
+                      compact
+                    />
+
+                    {openTrailerId === movie.id && (
+                      <TrailerDrawer movie={movie} trailerState={trailers[movie.id]} />
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Shareable Top-3 Summary Copy Bar */}
-      <div className="flex justify-center">
+      <div className="flex justify-center pt-1">
         <button
           type="button"
           onClick={handleCopyPicks}

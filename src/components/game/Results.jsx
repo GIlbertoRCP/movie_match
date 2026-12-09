@@ -43,7 +43,7 @@ export default function Results({ savedIds, onToggleSave, region = 'US' }) {
 
   return (
     <div className="min-h-full ambient-bg flex flex-col">
-      <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-4 sm:px-6">
+      <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
         <button type="button" onClick={leave} className={quietButton}>
           <LogOut size={16} aria-hidden="true" />
           Leave room
@@ -52,7 +52,7 @@ export default function Results({ savedIds, onToggleSave, region = 'US' }) {
       </header>
 
       <main className="flex-1 flex justify-center px-4 pb-12 pt-6 sm:pt-10">
-        <div className="w-full max-w-3xl space-y-8">
+        <div className="w-full max-w-4xl space-y-8">
           <div className="text-center">
             <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
               Tonight&apos;s group picks

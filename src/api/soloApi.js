@@ -38,6 +38,10 @@ export function fetchProviders(region = 'US') {
   return request(`/providers?region=${encodeURIComponent(region)}`);
 }
 
+export function fetchShowcase(limit = 9) {
+  return request(`/catalog/showcase?limit=${encodeURIComponent(limit)}`);
+}
+
 export function parseWatchlist(text) {
   return request('/watchlist/parse', {
     method: 'POST',

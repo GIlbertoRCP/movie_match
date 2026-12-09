@@ -18,7 +18,7 @@ import {
   recordVote,
   undoLastVote,
 } from '../engine/preference.js';
-import { MOOD_PRESETS } from '../engine/vectorStore.js';
+import { MOOD_PRESETS, toPublicMovie } from '../engine/vectorStore.js';
 import { resolveWatchlist } from '../engine/watchlist.js';
 
 const SESSION_TTL_MS = 30 * 60 * 1_000;
@@ -70,6 +70,28 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
         provider: localMedia?.provider ?? null,
       },
     });
+  });
+
+  // Curated poster showcase for the HomeScreen cinema triptych (acclaimed, diverse genres).
+  router.get('/catalog/showcase', (req, res) => {
+    const limit = Math.min(12, Math.max(3, Number(req.query.limit) || 9));
+    const seenGenres = new Set();
+    const picks = [];
+
+    // Sort by acclaim + votes, pick diverse genres with posters & backdrops.
+    const ordered = store.movies
+      .map((m, idx) => ({ m, score: store.fameScores[idx] }))
+      .filter(({ m }) => m.posterPath && (m.voteAverage ?? 0) >= 7.5)
+      .sort((a, b) => b.score - a.score);
+
+    for (const { m } of ordered) {
+      if (picks.length >= limit) break;
+      const primary = m.genres?.[0] || 'Film';
+      if (seenGenres.has(primary) && picks.length < 6) continue;
+      seenGenres.add(primary);
+      picks.push(toPublicMovie(m));
+    }
+    res.json({ films: picks });
   });
 
   router.get('/providers', (req, res) => {

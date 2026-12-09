@@ -5,6 +5,7 @@ import { useVisualViewport } from '../../game/useVisualViewport';
 import {
   fetchPoolCount,
   fetchProviders,
+  fetchShowcase,
   fetchSimilarMovies,
   readPreferredProviders,
   readRegion,
@@ -67,6 +68,7 @@ export default function GameScreens() {
 
   // Catalog metadata (providers, mood presets, decades, localMedia status)
   const [meta, setMeta] = useState(null);
+  const [showcaseFilms, setShowcaseFilms] = useState([]);
   const [filters, setFilters] = useState(() => ({
     ...DEFAULT_FILTERS,
     providers: readPreferredProviders(),
@@ -87,6 +89,18 @@ export default function GameScreens() {
   const [soloActionBusyId, setSoloActionBusyId] = useState(null);
   const [soloError, setSoloError] = useState(null);
   const [roomVoteBusy, setRoomVoteBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchShowcase(9)
+      .then((data) => {
+        if (active && Array.isArray(data.films)) setShowcaseFilms(data.films);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -379,7 +393,7 @@ export default function GameScreens() {
 
     return (
       <div className="min-h-dvh ambient-bg flex flex-col">
-        <header className="mx-auto flex w-full max-w-3xl items-center justify-between px-4 pt-4 sm:px-6">
+        <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
           <button
             type="button"
             onClick={() => {
@@ -396,7 +410,7 @@ export default function GameScreens() {
         </header>
 
         <main className="flex-1 flex justify-center px-4 pb-12 pt-6 sm:pt-10">
-          <div className="w-full max-w-3xl space-y-8">
+          <div className="w-full max-w-4xl space-y-8">
             <div className="text-center">
               <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
                 {solo.pivotTitle ? `More like ${solo.pivotTitle}` : 'Tonight’s top picks'}
@@ -474,6 +488,7 @@ export default function GameScreens() {
   return (
     <HomeScreen
       meta={meta}
+      showcaseFilms={showcaseFilms}
       filters={filters}
       onChangeFilters={handleChangeFilters}
       watchlistInfo={watchlistInfo}
