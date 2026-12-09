@@ -7,7 +7,7 @@
 //   - 'wildcard'    (Highest Peak): rewards passionate favorites blended with mean.
 
 import { dotPairFlat, sharesFranchise, toPublicMovie } from './vectorStore.js';
-import { sigmoid } from './preference.js';
+import { fameWeightForDiscovery, sigmoid } from './preference.js';
 
 export const CONSENSUS_MODES = {
   NASH: 'nash',
@@ -107,6 +107,7 @@ export function computeConsensus(
     candidateIndices,
     excludedIds = new Set(),
     mode = CONSENSUS_MODES.NASH,
+    discovery = 'balanced',
     k = 3,
     epsilon = DEFAULT_EPSILON,
   }
@@ -154,9 +155,10 @@ export function computeConsensus(
     }
 
     const baseScore = aggregateScores(scratch, mode, epsilon);
-    // Tiny acclaim tie-breaker + gentle penalty if someone explicitly voted against it.
+    // Acclaim tie-breaker scaled by Discovery Dial + gentle penalty if someone voted against it.
+    const acclaimWeight = fameWeightForDiscovery(discovery) * 0.25;
     const loserPenalty = allLosers.has(movies[idx].id) && eligible.length > k + 5 ? -0.04 : 0;
-    const rankScore = baseScore + 0.025 * fameScores[idx] + loserPenalty;
+    const rankScore = baseScore + acclaimWeight * fameScores[idx] + loserPenalty;
 
     ranked[i] = {
       idx,

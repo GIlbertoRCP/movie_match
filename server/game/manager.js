@@ -12,6 +12,7 @@ import {
   ROOM_CODE_LENGTH,
 } from './constants.js';
 import {
+  computeTasteSignal,
   createCalibrationSession,
   getPublicPair,
   recordVote,
@@ -100,6 +101,7 @@ export function createRoomManager({
       candidateIndices,
       excludedIds: new Set(state.excludedMovieIds),
       mode: state.consensusMode,
+      discovery: state.filters?.discovery || 'balanced',
       k: 3,
     });
 
@@ -412,6 +414,7 @@ export function createRoomManager({
               finished: sess.done,
               canUndo: sess.votes.length > 0,
               calibrationStage: sess.round <= sess.params.coarseRounds ? 'coarse' : 'fine',
+              tasteSignal: computeTasteSignal(store, sess),
               pair: sess.done ? null : getPublicPair(store, sess),
             }
           : null;

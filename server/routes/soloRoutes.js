@@ -10,6 +10,7 @@ import express from 'express';
 import crypto from 'crypto';
 import {
   applyPairwiseUpdate,
+  computeTasteSignal,
   createCalibrationSession,
   DEFAULT_TOTAL_ROUNDS,
   findSimilarMovies,
@@ -190,6 +191,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
           round: session.round,
           done: true,
           pair: null,
+          tasteSignal: computeTasteSignal(store, session),
           recommendations,
         });
       }
@@ -202,6 +204,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
         calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
         canUndo: false,
         done: false,
+        tasteSignal: computeTasteSignal(store, session),
         pair: getPublicPair(store, session),
       });
     } catch (err) {
@@ -238,6 +241,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
         totalRounds: session.totalRounds,
         poolSize: session.candidateIndices.length,
         pair: null,
+        tasteSignal: computeTasteSignal(store, session),
         recommendations,
       });
     }
@@ -250,6 +254,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
       canUndo: session.votes.length > 0,
       poolSize: session.candidateIndices.length,
+      tasteSignal: computeTasteSignal(store, session),
       pair: getPublicPair(store, session),
     });
   });
@@ -274,6 +279,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
       canUndo: session.votes.length > 0,
       poolSize: session.candidateIndices.length,
+      tasteSignal: computeTasteSignal(store, session),
       pair: getPublicPair(store, session),
     });
   });

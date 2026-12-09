@@ -27,6 +27,8 @@ export function sanitizeFilters(raw = {}) {
       : null;
   const moodPreset = typeof f.moodPreset === 'string' && f.moodPreset.trim() ? f.moodPreset.trim() : null;
   const localMode = f.localMode === 'restrict' || f.localMode === 'prioritize' ? f.localMode : 'off';
+  const discovery =
+    f.discovery === 'popular' || f.discovery === 'deep_cuts' ? f.discovery : 'balanced';
   const totalRounds = Math.min(
     LIMITS.maxRoundCount,
     Math.max(LIMITS.minRoundCount, Math.floor(Number(f.totalRounds)) || LIMITS.defaultRoundCount)
@@ -41,6 +43,7 @@ export function sanitizeFilters(raw = {}) {
     watchlistIds,
     moodPreset,
     localMode,
+    discovery,
     totalRounds,
   };
 }

@@ -21,6 +21,12 @@ const RUNTIME_OPTIONS = [
 
 const ROUND_OPTIONS = [5, 6, 7];
 
+const DISCOVERY_OPTIONS = [
+  { value: 'popular', label: 'Crowd-pleasers' },
+  { value: 'balanced', label: 'Balanced' },
+  { value: 'deep_cuts', label: 'Deep cuts' },
+];
+
 const SAMPLE_WATCHLIST = [
   'Parasite (2019)',
   'Arrival (2016)',
@@ -73,7 +79,10 @@ export default function ContextBar({
     (filters.includeFree ? 1 : 0) +
     (filters.includeRent ? 1 : 0) +
     (filters.localMode && filters.localMode !== 'off' ? 1 : 0);
-  const paceCount = (filters.maxRuntime ? 1 : 0) + (filters.decades?.length || 0);
+  const paceCount =
+    (filters.maxRuntime ? 1 : 0) +
+    (filters.decades?.length || 0) +
+    (filters.discovery && filters.discovery !== 'balanced' ? 1 : 0);
   const watchlistCount = filters.watchlistIds?.length || 0;
   const hasAnyFilter = streamingCount > 0 || paceCount > 0 || watchlistCount > 0 || Boolean(filters.moodPreset);
 
@@ -149,6 +158,7 @@ export default function ContextBar({
       watchlistIds: [],
       moodPreset: null,
       localMode: 'off',
+      discovery: 'balanced',
       totalRounds: filters.totalRounds || 6,
     });
   }
@@ -379,6 +389,31 @@ export default function ContextBar({
                       </button>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DFD4] pt-3 dark:border-[#2B2723]">
+                <div>
+                  <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
+                    Discovery dial
+                  </span>
+                  <p className={`text-xs ${mutedText}`}>Balance beloved classics vs. hidden gems</p>
+                </div>
+                <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
+                  {DISCOVERY_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onChangeFilters({ ...filters, discovery: opt.value })}
+                      className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        (filters.discovery || 'balanced') === opt.value
+                          ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+                          : 'text-stone-700 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

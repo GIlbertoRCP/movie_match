@@ -49,6 +49,7 @@ const DEFAULT_FILTERS = {
   watchlistIds: [],
   moodPreset: null,
   localMode: 'off',
+  discovery: 'balanced',
   totalRounds: 6,
 };
 
@@ -330,6 +331,7 @@ export default function GameScreens() {
           calibrationStage={calib?.calibrationStage ?? 'coarse'}
           poolSize={room.poolSize}
           pair={calib?.pair ?? null}
+          tasteSignal={calib?.tasteSignal ?? null}
           busy={roomVoteBusy}
           canUndo={Boolean(calib?.canUndo)}
           onVote={handleRoomVote}
@@ -370,6 +372,7 @@ export default function GameScreens() {
         calibrationStage={solo.calibrationStage}
         poolSize={solo.poolSize}
         pair={solo.pair}
+        tasteSignal={solo.tasteSignal ?? null}
         busy={soloBusy}
         canUndo={Boolean(solo.canUndo)}
         onVote={handleSoloVote}
@@ -442,6 +445,7 @@ export default function GameScreens() {
               savedIds={savedIds}
               busyMovieId={soloActionBusyId}
               region={region}
+              voteHistory={solo.tasteSignal?.voteHistory ?? []}
               onMarkSeen={(id) => handleSoloAction('mark_seen', id)}
               onReroll={(id) => handleSoloAction('not_tonight', id)}
               onToggleSave={handleToggleSave}

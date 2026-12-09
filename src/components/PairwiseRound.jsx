@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, SkipForward, Loader2, Undo2 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
 import PlayerChips from './game/PlayerChips';
@@ -22,6 +22,29 @@ const LANG_LABELS = {
   pl: 'Polish',
   fa: 'Persian',
 };
+
+function PosterImage({ src, alt }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 animate-pulse bg-[#EAE3D6] dark:bg-[#24201C] motion-reduce:animate-none"
+        />
+      )}
+      <img
+        src={src}
+        alt={alt}
+        onLoad={() => setLoaded(true)}
+        className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100 ${
+          loaded ? 'opacity-100' : 'opacity-0'
+        }`}
+        loading="eager"
+      />
+    </>
+  );
+}
 
 function StepPips({ round, totalRounds, done = false }) {
   return (
@@ -54,9 +77,19 @@ function StepPips({ round, totalRounds, done = false }) {
   );
 }
 
-function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
+function FilmCard({
+  film,
+  side,
+  shortcut,
+  disabled,
+  chosen,
+  receding,
+  reduced,
+  onChoose,
+  onHoverChange,
+}) {
   const [expanded, setExpanded] = useState(false);
-  const tags = [...(film.genres || []).slice(0, 2), ...(film.keywords || []).slice(0, 2)].slice(0, 4);
+  const tags = [...(film.genres || []).slice(0, 2), ...(film.keywords || []).slice(0, 2)].slice(0, 3);
   const providers = [...(film.providers?.flatrate || []), ...(film.providers?.free || [])].slice(0, 2);
   const foreignLang =
     film.language && film.language !== 'en'
@@ -66,10 +99,28 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
     Boolean(film.overview && film.overview !== film.toneHook) || (film.cast?.length ?? 0) > 0;
 
   return (
-    <div
-      className={`group relative flex w-full flex-col rounded-2xl programme-card transition-all duration-200 ${
+    <motion.div
+      initial={reduced ? false : { opacity: 0, x: side === 'left' ? -14 : 14, scale: 0.98 }}
+      animate={
+        reduced
+          ? { opacity: receding ? 0.45 : 1 }
+          : chosen
+            ? { opacity: 1, x: 0, scale: 1.015 }
+            : receding
+              ? { opacity: 0.42, x: side === 'left' ? -8 : 8, scale: 0.95 }
+              : { opacity: 1, x: 0, scale: 1 }
+      }
+      exit={
+        reduced
+          ? undefined
+          : { opacity: 0, y: chosen ? -10 : 8, scale: chosen ? 1.02 : 0.95 }
+      }
+      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+      onMouseEnter={() => onHoverChange?.(film.posterUrl || null)}
+      onMouseLeave={() => onHoverChange?.(null)}
+      className={`group relative flex w-full flex-col rounded-2xl programme-card transition-shadow duration-200 ${
         chosen
-          ? 'ring-2 ring-stone-900 dark:ring-stone-100 scale-[0.99]'
+          ? 'ring-2 ring-stone-900 dark:ring-stone-100'
           : 'hover:-translate-y-0.5 hover:border-stone-400 dark:hover:border-stone-600'
       }`}
     >
@@ -77,20 +128,15 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
         type="button"
         disabled={disabled}
         onClick={onChoose}
-        className="flex flex-1 flex-col p-4 sm:p-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 rounded-2xl disabled:opacity-60 cursor-pointer"
+        className="flex flex-1 flex-col p-2.5 sm:p-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 rounded-2xl disabled:opacity-70 cursor-pointer"
       >
-        <div className="flex gap-4 sm:flex-col sm:gap-4 w-full">
+        <div className="flex flex-col gap-2.5 sm:gap-4 w-full">
           {/* Poster: 100% pure, unobstructed cinema print */}
-          <div className="relative w-28 shrink-0 sm:w-full aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift">
+          <div className="relative w-full aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift">
             {film.posterUrl ? (
-              <img
-                src={film.posterUrl}
-                alt={`${film.title} poster`}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-                loading="eager"
-              />
+              <PosterImage key={film.id} src={film.posterUrl} alt={`${film.title} poster`} />
             ) : (
-              <div className="grid h-full w-full place-items-center p-3 text-center font-serif text-lg text-stone-600 dark:text-stone-400">
+              <div className="grid h-full w-full place-items-center p-3 text-center font-serif text-base sm:text-lg text-stone-600 dark:text-stone-400">
                 {film.title}
               </div>
             )}
@@ -105,46 +151,52 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
 
             {/* Chosen confirmation overlay */}
             {chosen && (
-              <div className="absolute inset-0 grid place-items-center bg-stone-950/45 backdrop-blur-[1px]">
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-stone-50 text-stone-900">
-                  <Check size={24} strokeWidth={2.5} aria-hidden="true" />
+              <motion.div
+                initial={reduced ? false : { opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="absolute inset-0 grid place-items-center bg-stone-950/45 backdrop-blur-[1px]"
+              >
+                <span className="inline-flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-stone-50 text-stone-900 shadow-lg">
+                  <Check size={22} strokeWidth={2.5} aria-hidden="true" />
                 </span>
-              </div>
+              </motion.div>
             )}
           </div>
 
           {/* Crisp editorial metadata beneath the poster */}
-          <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
+          <div className="min-w-0 flex-1 flex flex-col justify-between gap-1.5 sm:gap-2.5">
             <div>
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="font-serif text-xl sm:text-2xl leading-snug text-stone-900 dark:text-stone-50 text-balance">
+              <div className="flex items-start justify-between gap-1.5">
+                <h2 className="font-serif text-base sm:text-2xl leading-snug text-stone-900 dark:text-stone-50 line-clamp-2">
                   {film.title}
                 </h2>
                 {film.voteAverage ? (
-                  <span className="shrink-0 font-serif text-sm sm:text-base tabular-nums text-stone-700 dark:text-stone-300">
+                  <span className="shrink-0 font-serif text-xs sm:text-base tabular-nums text-stone-700 dark:text-stone-300">
                     ★ {film.voteAverage.toFixed(1)}
                   </span>
                 ) : null}
               </div>
-              <p className={`mt-1 text-xs tabular-nums ${mutedText}`}>
-                <span className="font-serif text-sm">{film.year ?? '—'}</span>
+              <p className={`mt-0.5 text-[11px] sm:text-xs tabular-nums ${mutedText} truncate`}>
+                <span className="font-serif text-xs sm:text-sm">{film.year ?? '—'}</span>
                 {film.runtime ? (
                   <>
                     {' · '}
-                    <span className="font-serif text-sm">{film.runtime}m</span>
+                    <span className="font-serif text-xs sm:text-sm">{film.runtime}m</span>
                   </>
                 ) : null}
                 {foreignLang ? ` · ${foreignLang}` : ''}
-                {film.directors?.[0] ? ` · ${film.directors[0]}` : ''}
+                <span className="hidden sm:inline">
+                  {film.directors?.[0] ? ` · ${film.directors[0]}` : ''}
+                </span>
               </p>
               {film.toneHook && (
-                <p className="mt-2 line-clamp-3 text-xs sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
+                <p className="mt-1.5 line-clamp-2 sm:line-clamp-3 text-[11px] sm:text-sm leading-relaxed text-stone-700 dark:text-stone-300">
                   {film.toneHook}
                 </p>
               )}
             </div>
 
-            <div className="space-y-1.5 pt-1">
+            <div className="hidden sm:block space-y-1.5 pt-1">
               {tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {tags.map((tag) => (
@@ -166,7 +218,7 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
 
       {/* Expandable synopsis + cast peek (does not trigger vote) */}
       {expanded && (
-        <div className="border-t border-[#EAE4D9] px-4 py-3 text-xs space-y-1.5 dark:border-[#2A2622] sm:px-5">
+        <div className="border-t border-[#EAE4D9] px-3 py-2.5 text-xs space-y-1.5 dark:border-[#2A2622] sm:px-5 sm:py-3">
           {film.overview && (
             <p className="leading-relaxed text-stone-700 dark:text-stone-300">{film.overview}</p>
           )}
@@ -180,7 +232,7 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
       )}
 
       {/* Card footer */}
-      <div className="flex items-center justify-between border-t border-[#EAE4D9] px-4 py-2.5 text-xs dark:border-[#2A2622] sm:px-5">
+      <div className="flex items-center justify-between border-t border-[#EAE4D9] px-2.5 py-2 text-[11px] sm:text-xs dark:border-[#2A2622] sm:px-5 sm:py-2.5">
         {hasMoreDetails ? (
           <button
             type="button"
@@ -189,21 +241,23 @@ function FilmCard({ film, side, shortcut, disabled, chosen, onChoose }) {
             className={`inline-flex items-center gap-1 py-0.5 ${mutedText} hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer focus:outline-none focus-visible:underline`}
           >
             {expanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-            {expanded ? 'Hide details' : 'Synopsis & cast'}
+            <span className="hidden sm:inline">{expanded ? 'Hide details' : 'Synopsis & cast'}</span>
+            <span className="sm:hidden">{expanded ? 'Hide' : 'Details'}</span>
           </button>
         ) : (
-          <span className={mutedText}>{side === 'left' ? 'Left choice' : 'Right choice'}</span>
+          <span className={mutedText}>{side === 'left' ? 'Left' : 'Right'}</span>
         )}
         <button
           type="button"
           disabled={disabled}
           onClick={onChoose}
-          className="rounded-full px-3 py-1 font-medium text-stone-800 group-hover:bg-stone-900 group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-stone-100 dark:group-hover:text-stone-900 transition-colors cursor-pointer disabled:opacity-40"
+          className="rounded-full px-2.5 sm:px-3 py-1 font-medium text-stone-800 group-hover:bg-stone-900 group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-stone-100 dark:group-hover:text-stone-900 transition-colors cursor-pointer disabled:opacity-40"
         >
-          Pick this vibe
+          <span className="hidden sm:inline">Pick this vibe</span>
+          <span className="sm:hidden">Pick</span>
         </button>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -213,6 +267,7 @@ export default function PairwiseRound({
   calibrationStage, // 'coarse' | 'fine'
   poolSize,
   pair, // [filmA, filmB] | null
+  tasteSignal = null, // { tags: string[], convergencePct: number }
   busy = false,
   canUndo = false,
   onVote, // ({ winnerId, loserId, neither }) => void
@@ -228,11 +283,13 @@ export default function PairwiseRound({
 }) {
   const [filmA, filmB] = pair || [];
   const [chosenId, setChosenId] = useState(null);
+  const [hoverPoster, setHoverPoster] = useState(null);
+  const reduced = useReducedMotion();
 
-  // Clear selection highlight whenever a new pair arrives.
   const pairKey = filmA && filmB ? `${round}-${filmA.id}-${filmB.id}` : 'empty';
   useEffect(() => {
     setChosenId(null);
+    setHoverPoster(null);
   }, [pairKey]);
 
   const castVote = (payload) => {
@@ -274,8 +331,29 @@ export default function PairwiseRound({
   }, [filmA, filmB, busy, canUndo, waitingForOthers, onVote, onUndo]);
 
   return (
-    <div className="min-h-dvh ambient-bg flex flex-col">
-      <header className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
+    <div className="relative min-h-dvh ambient-bg flex flex-col overflow-hidden">
+      {/* Ultra-subtle ambient cinema poster wash on desktop hover */}
+      <AnimatePresence>
+        {hoverPoster && !reduced && (
+          <motion.div
+            key={hoverPoster}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45 }}
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 z-0 hidden sm:block overflow-hidden"
+          >
+            <img
+              src={hoverPoster}
+              alt=""
+              className="h-full w-full scale-125 object-cover blur-3xl opacity-[0.06] dark:opacity-[0.11]"
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
         <button type="button" onClick={onLeave} className={`${quietButton} cursor-pointer`}>
           <ArrowLeft size={16} aria-hidden="true" />
           {leaveLabel}
@@ -292,8 +370,10 @@ export default function PairwiseRound({
                   {round} / {totalRounds}
                 </span>
                 {' · '}
-                {calibrationStage === 'fine' ? 'Fine-tuning your top picks' : 'Exploring tonight’s vibe'}
-                {poolSize ? ` · ${poolSize.toLocaleString()} films` : ''}
+                {calibrationStage === 'fine' ? 'Fine-tuning your picks' : 'Exploring your vibe'}
+                {poolSize ? (
+                  <span className="hidden sm:inline"> · {poolSize.toLocaleString()} films</span>
+                ) : null}
               </>
             )}
           </p>
@@ -302,9 +382,31 @@ export default function PairwiseRound({
         <ThemeToggle />
       </header>
 
+      {/* Live "Taste Locking In" Signal Strip */}
+      {!waitingForOthers && tasteSignal?.tags?.length > 0 && (
+        <div
+          aria-live="polite"
+          className="relative z-10 mx-auto mt-2.5 flex flex-wrap items-center justify-center gap-1.5 px-4 text-xs"
+        >
+          <span className={`text-[11px] uppercase tracking-[0.1em] ${mutedText}`}>
+            Locking in
+            {tasteSignal.convergencePct > 0 ? (
+              <span className="ml-1 font-serif text-xs tabular-nums text-stone-800 dark:text-stone-200">
+                {tasteSignal.convergencePct}%
+              </span>
+            ) : null}
+          </span>
+          {tasteSignal.tags.map((tag) => (
+            <span key={tag} className={tagChip}>
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Optional multiplayer progress chips */}
       {players && (
-        <div className="mx-auto mt-3 flex w-full max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="relative z-10 mx-auto mt-3 flex w-full max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="min-w-0 flex-1">
             <PlayerChips players={players} you={you} totalRounds={totalRounds} />
           </div>
@@ -320,7 +422,7 @@ export default function PairwiseRound({
         </div>
       )}
 
-      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 py-5 sm:px-6 sm:py-6">
+      <main className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-3 py-4 sm:px-6 sm:py-5">
         {waitingForOthers ? (
           <div className="mx-auto max-w-md text-center space-y-4 py-12">
             <Loader2
@@ -341,21 +443,16 @@ export default function PairwiseRound({
             )}
           </div>
         ) : filmA && filmB ? (
-          <div className="space-y-5">
-            <div className="text-center">
-              <h1 className="font-serif text-2xl sm:text-3xl text-stone-900 dark:text-stone-50">
-                Which feels closer to tonight?
-              </h1>
-            </div>
+          <div className="space-y-4 sm:space-y-5">
+            <h1 className="text-center font-serif text-xl sm:text-3xl text-stone-900 dark:text-stone-50">
+              Which feels closer to tonight?
+            </h1>
 
+            {/* Side-by-side 2-column split on BOTH mobile and desktop */}
             <AnimatePresence mode="wait">
-              <motion.div
+              <div
                 key={pairKey}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
-                className="relative grid gap-4 sm:grid-cols-2 sm:gap-8 items-stretch"
+                className="relative grid grid-cols-2 gap-2.5 sm:gap-8 items-stretch"
               >
                 <FilmCard
                   film={filmA}
@@ -363,13 +460,16 @@ export default function PairwiseRound({
                   shortcut="←"
                   disabled={busy}
                   chosen={chosenId === filmA.id}
+                  receding={chosenId === filmB.id}
+                  reduced={reduced}
+                  onHoverChange={setHoverPoster}
                   onChoose={() => castVote({ winnerId: filmA.id, loserId: filmB.id, neither: false })}
                 />
 
                 {/* Editorial VS Medallion */}
                 <div
                   aria-hidden="true"
-                  className="hidden sm:grid pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-11 w-11 place-items-center rounded-full border border-[#E5DFD4] bg-[#F6F2EA] font-serif italic text-base text-stone-700 dark:border-[#2B2723] dark:bg-[#11100E] dark:text-stone-300"
+                  className="grid pointer-events-none absolute left-1/2 top-[34%] sm:top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-8 w-8 sm:h-11 sm:w-11 place-items-center rounded-full border border-[#E5DFD4] bg-[#F6F2EA] font-serif italic text-xs sm:text-base text-stone-700 shadow-xs dark:border-[#2B2723] dark:bg-[#11100E] dark:text-stone-300"
                 >
                   vs
                 </div>
@@ -380,29 +480,32 @@ export default function PairwiseRound({
                   shortcut="→"
                   disabled={busy}
                   chosen={chosenId === filmB.id}
+                  receding={chosenId === filmA.id}
+                  reduced={reduced}
+                  onHoverChange={setHoverPoster}
                   onChoose={() => castVote({ winnerId: filmB.id, loserId: filmA.id, neither: false })}
                 />
-              </motion.div>
+              </div>
             </AnimatePresence>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 pt-0.5">
               {canUndo && onUndo && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={onUndo}
-                  className={`${quietButton} border border-transparent hover:border-stone-300 dark:hover:border-stone-700 cursor-pointer`}
+                  className={`${quietButton} cursor-pointer`}
                 >
                   <Undo2 size={15} aria-hidden="true" />
-                  Undo last
-                  <span className="hidden sm:inline text-xs opacity-70 ml-1">(Z)</span>
+                  Undo
+                  <span className="hidden sm:inline text-xs opacity-70 ml-0.5">(Z)</span>
                 </button>
               )}
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => castVote({ winnerId: filmA.id, loserId: filmB.id, neither: true })}
-                className={`${quietButton} border border-transparent hover:border-stone-300 dark:hover:border-stone-700 cursor-pointer`}
+                className={`${quietButton} cursor-pointer`}
               >
                 {busy && chosenId === 'neither' ? (
                   <Loader2 size={15} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -410,14 +513,14 @@ export default function PairwiseRound({
                   <SkipForward size={15} aria-hidden="true" />
                 )}
                 Neither — skip both
-                <span className="hidden sm:inline text-xs opacity-70 ml-1">(Space)</span>
+                <span className="hidden sm:inline text-xs opacity-70 ml-0.5">(Space)</span>
               </button>
             </div>
           </div>
         ) : null}
       </main>
 
-      <footer className="px-4 pb-5 text-center text-xs text-stone-600 dark:text-stone-400">
+      <footer className="relative z-10 px-4 pb-4 text-center text-xs text-stone-600 dark:text-stone-400">
         Movie data and posters from TMDB.
       </footer>
     </div>

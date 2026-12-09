@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Check, Copy, Crown, LogOut, Play, Share2, Loader2, Upload } from 'lucide-react';
+import { Check, Copy, Crown, LogOut, Play, QrCode as QrIcon, Share2, Loader2, Upload } from 'lucide-react';
 import ThemeToggle from '../ThemeToggle';
 import ContextBar from '../ContextBar';
+import QrCode from '../QrCode';
 import { useGame } from '../../game/useGame';
 import { errorMessage } from '../../game/errors';
-import { inputClass, primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
+import { inputClass, primaryButton, secondaryButton, quietButton, tagChip, mutedText } from '../ui';
 
 function shareLink(code) {
   const url = new URL(window.location.href);
@@ -21,6 +22,7 @@ export default function Lobby({ meta }) {
   const [merging, setMerging] = useState(false);
   const guestFileRef = useRef(null);
   const [copied, setCopied] = useState(null); // 'link' | 'code'
+  const [qrOpen, setQrOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -29,6 +31,24 @@ export default function Lobby({ meta }) {
   const link = shareLink(room.code);
   const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const combinedWatchlistCount = room.filters?.watchlistIds?.length ?? 0;
+
+  // Build concise summary tags of the host's active room filters for guests.
+  const activeFilterSummary = [];
+  if (room.filters?.moodPreset) {
+    const moodObj = meta?.moodPresets?.find((m) => m.id === room.filters.moodPreset);
+    activeFilterSummary.push(moodObj ? moodObj.label : room.filters.moodPreset);
+  }
+  if (room.filters?.providers?.length) {
+    const names = room.filters.providers
+      .map((id) => meta?.providers?.find((p) => p.id === id)?.name)
+      .filter(Boolean);
+    if (names.length) activeFilterSummary.push(names.slice(0, 3).join(', '));
+  }
+  if (room.filters?.maxRuntime) activeFilterSummary.push(`≤ ${room.filters.maxRuntime}m`);
+  if (room.filters?.decades?.length) activeFilterSummary.push(room.filters.decades.join(', '));
+  if (room.filters?.discovery === 'popular') activeFilterSummary.push('Crowd-pleasers');
+  if (room.filters?.discovery === 'deep_cuts') activeFilterSummary.push('Deep cuts');
+  if (combinedWatchlistCount > 0) activeFilterSummary.push(`Watchlist (${combinedWatchlistCount})`);
 
   async function handleMergeGuestWatchlist(rawText) {
     const trimmed = String(rawText || '').trim();
@@ -121,9 +141,9 @@ export default function Lobby({ meta }) {
             <p className={`mt-3 text-sm ${mutedText}`}>
               Share this code so everyone can calibrate in parallel on their own phone.
             </p>
-            <div className="mt-5 flex justify-center gap-2">
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
               {canNativeShare ? (
-                <button type="button" onClick={share} className={secondaryButton}>
+                <button type="button" onClick={share} className={`${secondaryButton} cursor-pointer`}>
                   <Share2 size={18} aria-hidden="true" />
                   Share invite
                 </button>
@@ -131,7 +151,7 @@ export default function Lobby({ meta }) {
                 <button
                   type="button"
                   onClick={() => copy('link', link)}
-                  className={secondaryButton}
+                  className={`${secondaryButton} cursor-pointer`}
                 >
                   {copied === 'link' ? (
                     <Check size={18} aria-hidden="true" />
@@ -144,7 +164,7 @@ export default function Lobby({ meta }) {
               <button
                 type="button"
                 onClick={() => copy('code', room.code)}
-                className={secondaryButton}
+                className={`${secondaryButton} cursor-pointer`}
                 aria-label="Copy room code"
               >
                 {copied === 'code' ? (
@@ -153,7 +173,23 @@ export default function Lobby({ meta }) {
                   <Copy size={18} aria-hidden="true" />
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() => setQrOpen((o) => !o)}
+                aria-expanded={qrOpen}
+                className={`${secondaryButton} cursor-pointer`}
+                aria-label="Toggle couch QR code"
+              >
+                <QrIcon size={18} aria-hidden="true" />
+                <span className="text-sm">{qrOpen ? 'Hide QR' : 'QR'}</span>
+              </button>
             </div>
+            {qrOpen && (
+              <div className="mt-5 inline-flex flex-col items-center gap-2 programme-card rounded-2xl p-4">
+                <QrCode value={link} size={136} label={`Scan to join Movie Match room ${room.code}`} />
+                <p className={`text-xs ${mutedText}`}>Scan on any phone to join room {room.code}</p>
+              </div>
+            )}
           </section>
 
           <section aria-labelledby="players-heading">
@@ -210,10 +246,34 @@ export default function Lobby({ meta }) {
               />
             </section>
           ) : (
-            <section
-              aria-label="Combined watchlist"
-              className="programme-card rounded-2xl p-4 sm:p-5 space-y-3"
-            >
+            <div className="space-y-4">
+              {/* Read-only summary of host's active room settings */}
+              <section aria-label="Room settings" className="programme-card rounded-2xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
+                    Host&apos;s pool settings
+                  </span>
+                  <span className={`text-xs tabular-nums ${mutedText}`}>
+                    {room.totalRounds || 6} rounds
+                  </span>
+                </div>
+                {activeFilterSummary.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeFilterSummary.map((label) => (
+                      <span key={label} className={tagChip}>
+                        {label}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className={`text-xs ${mutedText}`}>Full catalog · Open Night mood</p>
+                )}
+              </section>
+
+              <section
+                aria-label="Combined watchlist"
+                className="programme-card rounded-2xl p-4 sm:p-5 space-y-3"
+              >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-medium text-stone-900 dark:text-stone-100">
@@ -264,6 +324,7 @@ export default function Lobby({ meta }) {
                 </p>
               )}
             </section>
+            </div>
           )}
 
           <section className="space-y-3" aria-label="Start calibration">
