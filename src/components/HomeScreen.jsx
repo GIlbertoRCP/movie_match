@@ -3,11 +3,15 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Bookmark,
+  Command,
+  Compass,
   Film,
   Loader2,
   Sparkles,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import ThemeToggle from './ThemeToggle';
@@ -140,6 +144,11 @@ export default function HomeScreen({
   seedMovie = null,
   onSelectSeedMovie = null,
   initialMultiOpen = false,
+  initialRoomDrawerOpen = false,
+  onOpenStage = null,
+  onOpenCmdK = null,
+  soundEnabled = false,
+  onToggleSound = null,
   onStartSolo,
   onStartBracket,
   onStartSavedList,
@@ -164,7 +173,7 @@ export default function HomeScreen({
   const { createRoom, joinRoom, notice, savedName, connected } = useGame();
   const initialCode = roomCodeFromUrl();
   const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
-  const [roomDrawerOpen, setRoomDrawerOpen] = useState(false);
+  const [roomDrawerOpen, setRoomDrawerOpen] = useState(initialRoomDrawerOpen);
   const [name, setName] = useState(savedName);
   const [code, setCode] = useState(initialCode);
   const [pending, setPending] = useState(null); // 'create' | 'join'
@@ -212,6 +221,28 @@ export default function HomeScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenStage && (
+            <button
+              type="button"
+              onClick={onOpenStage}
+              className={`${quietButton} cursor-pointer`}
+              title="Open 3D Cinema Stage & Taste Nebula"
+            >
+              <Compass size={15} className="text-tungsten" aria-hidden="true" />
+              <span className="hidden md:inline">3D Stage</span>
+            </button>
+          )}
+          {onOpenCmdK && (
+            <button
+              type="button"
+              onClick={onOpenCmdK}
+              className={`${quietButton} cursor-pointer`}
+              title="Command Palette (⌘K)"
+            >
+              <Command size={14} aria-hidden="true" />
+              <span className="hidden sm:inline font-mono text-xs">⌘K</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMultiOpen((o) => !o)}
@@ -221,7 +252,7 @@ export default function HomeScreen({
             }`}
           >
             <Users size={15} aria-hidden="true" />
-            <span>Watch with someone</span>
+            <span>Watch Party</span>
           </button>
           <button
             type="button"
@@ -229,13 +260,23 @@ export default function HomeScreen({
             className={`${quietButton} cursor-pointer`}
           >
             <Bookmark size={15} aria-hidden="true" />
-            <span>Screening Room</span>
+            <span className="hidden sm:inline">Screening Room</span>
             {archiveCount > 0 && (
               <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-tungsten-soft border border-tungsten px-1 font-serif text-[10px] tabular-nums text-tungsten">
                 {archiveCount}
               </span>
             )}
           </button>
+          {onToggleSound && (
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-label={soundEnabled ? 'Mute cinema foley sound' : 'Enable cinema foley sound'}
+              className={`${quietButton} px-2 cursor-pointer`}
+            >
+              {soundEnabled ? <Volume2 size={15} className="text-tungsten" /> : <VolumeX size={15} />}
+            </button>
+          )}
           <ThemeToggle />
         </div>
       </header>

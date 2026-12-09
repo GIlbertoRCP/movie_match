@@ -52,6 +52,10 @@ export function searchCatalog(query, limit = 6) {
   return request(`/catalog/search?${params.toString()}`);
 }
 
+export function fetchCatalogNebula() {
+  return request('/catalog/nebula');
+}
+
 export function parseWatchlist(text) {
   return request('/watchlist/parse', {
     method: 'POST',

@@ -22,6 +22,7 @@ import {
   undoLastVote,
 } from '../engine/preference.js';
 import { applyAxisSteer, findDoubleFeature } from '../engine/axes.js';
+import { buildNebulaProjection } from '../engine/nebula.js';
 import { MOOD_PRESETS, toPublicMovie } from '../engine/vectorStore.js';
 import { resolveWatchlist } from '../engine/watchlist.js';
 
@@ -81,6 +82,16 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
     const q = typeof req.query.q === 'string' ? req.query.q : '';
     const limit = Math.min(10, Math.max(1, Number(req.query.limit) || 6));
     res.json({ results: store.searchCatalog(q, limit) });
+  });
+
+  // 3D PCA Taste Nebula projection of the full BGE-small catalog (cached after first compute).
+  let cachedNebula = null;
+  router.get('/catalog/nebula', (req, res) => {
+    if (!cachedNebula) {
+      cachedNebula = buildNebulaProjection(store);
+    }
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(cachedNebula);
   });
 
   // Curated poster showcase for the HomeScreen cinema triptych (optionally tailored to a mood).

@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
-import { useGame } from '../../game/useGame';
+import { useGame, roomCodeFromUrl } from '../../game/useGame';
+import { useTheme } from '../../context/theme';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
   extendSoloSession,
+  fetchCatalogNebula,
   fetchDoubleFeature,
   fetchPoolCount,
   fetchProviders,
@@ -36,7 +38,10 @@ import PairwiseRound from '../PairwiseRound';
 import MatchBreakdown from '../MatchBreakdown';
 import BracketMode from '../BracketMode';
 import ProjectorReveal from '../ProjectorReveal';
+import CinemaLanding from '../CinemaLanding';
+import CommandPalette from '../CommandPalette';
 import ThemeToggle from '../ThemeToggle';
+import { cinemaAudio } from '../../utils/cinemaFx';
 import Lobby from './Lobby';
 import Results from './Results';
 import { primaryButton, secondaryButton, quietButton, tagChip, mutedText } from '../ui';
@@ -80,6 +85,14 @@ export default function GameScreens() {
   } = useGame();
   const viewport = useVisualViewport();
   const reduced = useReducedMotion();
+  const { theme, toggleTheme } = useTheme();
+
+  // Wave 1: 3D Cinema Stage landing, 3,772-film Nebula, Cmd+K Command Palette & Web Audio foley
+  const [stageOpen, setStageOpen] = useState(() => !roomCodeFromUrl());
+  const [nebula, setNebula] = useState(null);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
+  const [openDrawerOnHome, setOpenDrawerOnHome] = useState(false);
 
   // Catalog metadata (providers, mood presets, decades, localMedia status)
   const [meta, setMeta] = useState(null);
@@ -150,6 +163,35 @@ export default function GameScreens() {
       active = false;
     };
   }, [region]);
+
+  // Fetch the 3D PCA Taste Nebula once for the 3D Cinema Stage & Big-Screen TV mode.
+  useEffect(() => {
+    let active = true;
+    fetchCatalogNebula()
+      .then((data) => {
+        if (active && data?.points) setNebula(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Global Cmd+K / Ctrl+K command palette shortcut.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdkOpen((o) => !o);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled(cinemaAudio.toggle());
+  }, []);
 
   const handleChangeRegion = useCallback((nextRegion) => {
     setRegion(nextRegion);
@@ -426,6 +468,7 @@ export default function GameScreens() {
   const handleSoloVote = useCallback(
     async ({ winnerId, loserId, neither }) => {
       if (!solo?.sessionId || soloBusy) return;
+      cinemaAudio.shutterClick(neither ? 520 : 840);
       setSoloBusy(true);
       setSoloError(null);
       try {
@@ -436,7 +479,10 @@ export default function GameScreens() {
           neither,
         });
         setSolo(res);
-        if (res.done) triggerRevealIfNeeded(res);
+        if (res.done) {
+          cinemaAudio.lightsDown();
+          triggerRevealIfNeeded(res);
+        }
       } catch (err) {
         setSoloError(err.code || err.message || 'bad_request');
       } finally {
@@ -593,6 +639,84 @@ export default function GameScreens() {
     await undoRoomVote();
     setRoomVoteBusy(false);
   }, [roomVoteBusy, undoRoomVote]);
+
+  const handleEnterFromStage = useCallback(
+    (action = 'console', opts = {}) => {
+      setStageOpen(false);
+      if (opts.moodPreset !== undefined) {
+        setFilters((prev) => ({ ...prev, moodPreset: opts.moodPreset }));
+      }
+      if (opts.seedMovie) {
+        setSeedMovie(opts.seedMovie);
+      }
+      if (action === 'multiplayer') {
+        setOpenMultiOnHome(true);
+      } else if (action === 'bracket') {
+        setFormat('bracket');
+        handleStartBracket();
+      } else {
+        setOpenMultiOnHome(false);
+      }
+    },
+    [handleStartBracket]
+  );
+
+  const handleCmdKAction = useCallback(
+    (actionId) => {
+      setStageOpen(false);
+      setOpenDrawerOnHome(false);
+      if (actionId === 'stage') {
+        setSolo(null);
+        setBracket(null);
+        setStageOpen(true);
+      } else if (actionId === 'quick') {
+        setFormat('quick');
+        setFilters((prev) => ({ ...prev, totalRounds: 6 }));
+        handleStartSolo();
+      } else if (actionId === 'deep') {
+        setFormat('deep');
+        setFilters((prev) => ({ ...prev, totalRounds: 10 }));
+        handleStartSolo();
+      } else if (actionId === 'bracket') {
+        setFormat('bracket');
+        handleStartBracket();
+      } else if (actionId === 'multiplayer') {
+        setSolo(null);
+        setBracket(null);
+        setOpenMultiOnHome(true);
+      } else if (actionId === 'screening_room') {
+        setSolo(null);
+        setBracket(null);
+        setOpenDrawerOnHome(true);
+      }
+    },
+    [handleStartSolo, handleStartBracket]
+  );
+
+  const handleCmdKSeedFilm = useCallback((movie) => {
+    setStageOpen(false);
+    setSolo(null);
+    setBracket(null);
+    setSeedMovie(movie);
+    setFormat('quick');
+  }, []);
+
+  const paletteOverlay = (
+    <AnimatePresence>
+      {cmdkOpen && (
+        <CommandPalette
+          open={cmdkOpen}
+          onClose={() => setCmdkOpen(false)}
+          theme={theme}
+          soundEnabled={soundEnabled}
+          onToggleTheme={toggleTheme}
+          onToggleSound={handleToggleSound}
+          onSelectAction={handleCmdKAction}
+          onSeedFilm={handleCmdKSeedFilm}
+        />
+      )}
+    </AnimatePresence>
+  );
 
   // --- Multiplayer room takes precedence when active ---
   if (room) {
@@ -807,43 +931,68 @@ export default function GameScreens() {
     );
   }
 
+  // --- Full-Viewport 3D Cinema Stage Initial Screen (00 · STAGE) ---
+  if (stageOpen && !solo && !bracket) {
+    return (
+      <>
+        <CinemaLanding
+          nebula={nebula}
+          catalogCount={meta?.catalogCount || nebula?.count || 3772}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+          onOpenCmdK={() => setCmdkOpen(true)}
+          onEnterApp={handleEnterFromStage}
+        />
+        {paletteOverlay}
+      </>
+    );
+  }
+
   // --- Solo-First Default Front Door ---
   return (
-    <HomeScreen
-      meta={meta}
-      showcaseFilms={showcaseFilms}
-      filters={filters}
-      onChangeFilters={handleChangeFilters}
-      watchlistInfo={watchlistInfo}
-      onWatchlistChange={setWatchlistInfo}
-      livePoolSize={livePoolSize}
-      region={region}
-      onChangeRegion={handleChangeRegion}
-      format={format}
-      onChangeFormat={handleChangeFormat}
-      seedMovie={seedMovie}
-      onSelectSeedMovie={setSeedMovie}
-      initialMultiOpen={openMultiOnHome}
-      onStartSolo={handleStartSolo}
-      onStartBracket={handleStartBracket}
-      onStartSavedList={handleStartSavedList}
-      onStartSavedBracket={handleStartSavedBracket}
-      soloStarting={soloBusy}
-      soloError={soloError}
-      savedMovies={savedMovies}
-      onRemoveSaved={handleRemoveSaved}
-      diary={diary}
-      useDiaryPrior={useDiaryPrior}
-      onToggleDiaryPrior={handleToggleDiaryPrior}
-      onRateDiaryEntry={handleRateDiaryEntry}
-      onRemoveDiaryEntry={handleRemoveDiaryEntry}
-      onAddDiaryMovie={handleAddDiaryMovie}
-      programmes={programmes}
-      onClearProgrammes={handleClearProgrammes}
-      onExportBackup={handleExportBackup}
-      onImportBackup={handleImportBackup}
-      seenCount={seenIds.length}
-      onClearSeen={handleClearSeen}
-    />
+    <>
+      <HomeScreen
+        meta={meta}
+        showcaseFilms={showcaseFilms}
+        filters={filters}
+        onChangeFilters={handleChangeFilters}
+        watchlistInfo={watchlistInfo}
+        onWatchlistChange={setWatchlistInfo}
+        livePoolSize={livePoolSize}
+        region={region}
+        onChangeRegion={handleChangeRegion}
+        format={format}
+        onChangeFormat={handleChangeFormat}
+        seedMovie={seedMovie}
+        onSelectSeedMovie={setSeedMovie}
+        initialMultiOpen={openMultiOnHome}
+        initialRoomDrawerOpen={openDrawerOnHome}
+        onOpenStage={() => setStageOpen(true)}
+        onOpenCmdK={() => setCmdkOpen(true)}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+        onStartSolo={handleStartSolo}
+        onStartBracket={handleStartBracket}
+        onStartSavedList={handleStartSavedList}
+        onStartSavedBracket={handleStartSavedBracket}
+        soloStarting={soloBusy}
+        soloError={soloError}
+        savedMovies={savedMovies}
+        onRemoveSaved={handleRemoveSaved}
+        diary={diary}
+        useDiaryPrior={useDiaryPrior}
+        onToggleDiaryPrior={handleToggleDiaryPrior}
+        onRateDiaryEntry={handleRateDiaryEntry}
+        onRemoveDiaryEntry={handleRemoveDiaryEntry}
+        onAddDiaryMovie={handleAddDiaryMovie}
+        programmes={programmes}
+        onClearProgrammes={handleClearProgrammes}
+        onExportBackup={handleExportBackup}
+        onImportBackup={handleImportBackup}
+        seenCount={seenIds.length}
+        onClearSeen={handleClearSeen}
+      />
+      {paletteOverlay}
+    </>
   );
 }
