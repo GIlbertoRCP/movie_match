@@ -22,6 +22,7 @@
 
 import { GameError, normalizeRoomCode } from './manager.js';
 import { ERRORS } from './constants.js';
+import { verifySessionToken } from '../auth/session.js';
 
 const DEFAULT_VOTE_RATE = { max: 8, windowMs: 3_000 };
 
@@ -39,9 +40,47 @@ function createRateLimiter({ max, windowMs }, clock) {
 export function registerGameHandlers(
   io,
   manager,
-  { voteRate = DEFAULT_VOTE_RATE, clock = () => Date.now(), logger = console } = {}
+  {
+    voteRate = DEFAULT_VOTE_RATE,
+    clock = () => Date.now(),
+    logger = console,
+    accountStore = null,
+    sessionSecret = process.env.SESSION_SECRET || null,
+  } = {}
 ) {
   const activeSocketByPlayer = new Map();
+  // Live authenticated user presence: userId -> Set<socketId>
+  const socketsByUserId = new Map();
+
+  function isUserOnline(userId) {
+    const set = socketsByUserId.get(userId);
+    return Boolean(set && set.size > 0);
+  }
+
+  function notifyUser(userId, event, payload) {
+    const set = socketsByUserId.get(userId);
+    if (!set) return false;
+    let delivered = false;
+    for (const sid of set) {
+      const sock = io.sockets.sockets.get(sid);
+      if (sock) {
+        sock.emit(event, payload);
+        delivered = true;
+      }
+    }
+    return delivered;
+  }
+
+  function unbindAuth(socket) {
+    const uid = socket.data?.userId;
+    if (!uid) return;
+    const set = socketsByUserId.get(uid);
+    if (set) {
+      set.delete(socket.id);
+      if (set.size === 0) socketsByUserId.delete(uid);
+    }
+    socket.data.userId = null;
+  }
 
   function broadcastRoom(code) {
     const socketIds = io.sockets.adapter.rooms.get(code);
@@ -66,12 +105,12 @@ export function registerGameHandlers(
     if (previousId && previousId !== socket.id) {
       const previous = io.sockets.sockets.get(previousId);
       if (previous) {
-        previous.data = {};
+        previous.data = { userId: previous.data?.userId || null };
         previous.leave(code);
         previous.emit('session:replaced');
       }
     }
-    socket.data = { code, playerId };
+    socket.data = { ...socket.data, code, playerId };
     socket.join(code);
     activeSocketByPlayer.set(playerId, socket.id);
   }
@@ -82,7 +121,7 @@ export function registerGameHandlers(
     if (playerId && activeSocketByPlayer.get(playerId) === socket.id) {
       activeSocketByPlayer.delete(playerId);
     }
-    socket.data = {};
+    socket.data = { userId: socket.data?.userId || null };
   }
 
   function handle(socket, event, fn) {
@@ -189,6 +228,42 @@ export function registerGameHandlers(
       return manager.bracketAdvance(code, playerId);
     });
 
+    // Authenticate socket for live online presence & 1-click friend invites.
+    handle(socket, 'auth:identify', ({ token }) => {
+      unbindAuth(socket);
+      if (!token) return { identified: false };
+      const claims = verifySessionToken(token, { secret: sessionSecret });
+      if (!claims?.uid) return { identified: false };
+      socket.data.userId = claims.uid;
+      if (!socketsByUserId.has(claims.uid)) socketsByUserId.set(claims.uid, new Set());
+      socketsByUserId.get(claims.uid).add(socket.id);
+      return { identified: true, userId: claims.uid };
+    });
+
+    // Send a 1-click real-time Watch Party room invite to a friend.
+    handle(socket, 'room:inviteFriend', async ({ friendId }) => {
+      const { code } = requireRoom(socket);
+      const senderUid = socket.data?.userId;
+      if (!senderUid || !accountStore) throw new GameError(ERRORS.BAD_REQUEST);
+      const targetId = String(friendId || '');
+      const okFriend = await accountStore.areFriends(senderUid, targetId);
+      if (!okFriend) throw new GameError(ERRORS.BAD_REQUEST);
+      const sender = await accountStore.getUserById(senderUid);
+      const state = manager.getPublicState(code, null);
+      const delivered = notifyUser(targetId, 'invite:received', {
+        roomCode: code,
+        roomMode: state?.roomMode || 'calibration',
+        poolSize: state?.poolSize || 0,
+        fromUser: {
+          id: sender?.id || senderUid,
+          name: sender?.name || 'Friend',
+          handle: sender?.handle || '',
+          avatarUrl: sender?.avatarUrl || null,
+        },
+      });
+      return { delivered };
+    });
+
     // Big-Screen TV read-only spectator mode (?tv=CODE)
     handle(socket, 'room:spectate', ({ code }) => {
       const target = normalizeRoomCode(code);
@@ -228,6 +303,7 @@ export function registerGameHandlers(
     });
 
     socket.on('disconnect', () => {
+      unbindAuth(socket);
       const { code, playerId } = socket.data;
       if (!code || activeSocketByPlayer.get(playerId) !== socket.id) return;
       activeSocketByPlayer.delete(playerId);
@@ -235,5 +311,5 @@ export function registerGameHandlers(
     });
   });
 
-  return { broadcastRoom, broadcastConsensus };
+  return { broadcastRoom, broadcastConsensus, isUserOnline, notifyUser };
 }

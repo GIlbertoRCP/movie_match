@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
 import { useGame, roomCodeFromUrl, tvCodeFromUrl, partyCodeFromUrl } from '../../game/useGame';
+import { useAuth, addHandleFromUrl } from '../../context/auth';
 import { useTheme } from '../../context/theme';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
@@ -43,6 +44,9 @@ import CinemaLanding from '../CinemaLanding';
 import CommandPalette from '../CommandPalette';
 import AsyncPartyView from '../AsyncPartyView';
 import BigScreenTV from '../BigScreenTV';
+import AuthModal from '../AuthModal';
+import InviteToast from '../InviteToast';
+import GroupChemistryCard from '../GroupChemistryCard';
 import ThemeToggle from '../ThemeToggle';
 import { cinemaAudio } from '../../utils/cinemaFx';
 import { exportScreeningTicketPNG } from '../../utils/exportTicket';
@@ -83,23 +87,40 @@ export default function GameScreens() {
     me,
     connected,
     resuming,
+    incomingInvite,
+    createRoom,
+    joinRoom,
+    inviteFriend,
+    dismissInvite,
     submitRoomVote,
     undoRoomVote,
     computeNow,
     leave,
   } = useGame();
+  const {
+    user,
+    authModalOpen,
+    setAuthModalOpen,
+    syncProfile,
+    sendFriendRequest,
+  } = useAuth();
   const viewport = useVisualViewport();
   const reduced = useReducedMotion();
   const { theme, toggleTheme } = useTheme();
 
-  // Wave 1-3: Curved 3D IMAX Poster Vault, Cmd+K, Async Party & Big-Screen TV
+  // Wave 1-3: Curved 3D IMAX Poster Vault, Cmd+K, Async Party, Big-Screen TV & Friends
   const [tvCode, setTvCode] = useState(tvCodeFromUrl);
   const [partyCode, setPartyCode] = useState(partyCodeFromUrl);
-  const [stageOpen, setStageOpen] = useState(() => !roomCodeFromUrl() && !tvCodeFromUrl() && !partyCodeFromUrl());
+  const [stageOpen, setStageOpen] = useState(
+    () => !roomCodeFromUrl() && !tvCodeFromUrl() && !partyCodeFromUrl() && !addHandleFromUrl()
+  );
   const [vaultFilms, setVaultFilms] = useState([]);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
-  const [openDrawerOnHome, setOpenDrawerOnHome] = useState(false);
+  const [openDrawerOnHome, setOpenDrawerOnHome] = useState(() => Boolean(addHandleFromUrl()));
+  const [drawerTabOnHome, setDrawerTabOnHome] = useState(() => (addHandleFromUrl() ? 'friends' : null));
+  const [quickOverlap, setQuickOverlap] = useState(null); // { friend, recommendations, chemistry }
+  const hydratedUserIdRef = useRef(null);
 
   // Catalog metadata (providers, mood presets, decades, localMedia status)
   const [meta, setMeta] = useState(null);
@@ -199,6 +220,120 @@ export default function GameScreens() {
   const handleToggleSound = useCallback(() => {
     setSoundEnabled(cinemaAudio.toggle());
   }, []);
+
+  // Hydrate local Screening Room state from cloud profile when signed in.
+  useEffect(() => {
+    if (!user) {
+      hydratedUserIdRef.current = null;
+      return;
+    }
+    if (hydratedUserIdRef.current === user.id) return;
+    hydratedUserIdRef.current = user.id;
+    const d = user.data || {};
+    if (Array.isArray(d.savedMovies)) {
+      setSavedMovies(d.savedMovies);
+      writeSavedMovies(d.savedMovies);
+    }
+    if (Array.isArray(d.seenIds)) {
+      setSeenIds(d.seenIds);
+      writeSeenIds(d.seenIds);
+    }
+    if (Array.isArray(d.diary)) {
+      setDiary(d.diary);
+      writeDiary(d.diary);
+    }
+    if (Array.isArray(d.programmes)) {
+      setProgrammes(d.programmes);
+      writeProgrammes(d.programmes);
+    }
+    if (Array.isArray(d.providers) && d.providers.length > 0) {
+      setFilters((prev) => ({ ...prev, providers: d.providers }));
+      writePreferredProviders(d.providers);
+    }
+    if (d.region) {
+      setRegion(d.region);
+      writeRegion(d.region);
+    }
+    if (typeof d.useDiaryPrior === 'boolean') {
+      setUseDiaryPrior(d.useDiaryPrior);
+      writeUseDiaryPrior(d.useDiaryPrior);
+    }
+  }, [user]);
+
+  // Handle ?add=@handle friend link automatically once signed in (or prompt sign-in if guest).
+  useEffect(() => {
+    const addHandle = addHandleFromUrl();
+    if (!addHandle) return;
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (user.handle.toLowerCase() !== addHandle) {
+      sendFriendRequest({ handle: addHandle }).catch(() => {});
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('add');
+    window.history.replaceState(null, '', url);
+  }, [user, sendFriendRequest, setAuthModalOpen]);
+
+  // Debounced cloud sync of Screening Room state whenever signed in.
+  useEffect(() => {
+    if (!user || hydratedUserIdRef.current !== user.id) return undefined;
+    const id = setTimeout(() => {
+      syncProfile({
+        data: {
+          savedMovies,
+          seenIds,
+          diary,
+          programmes,
+          providers: filters.providers || [],
+          region,
+          useDiaryPrior,
+        },
+      }).catch(() => {});
+    }, 650);
+    return () => clearTimeout(id);
+  }, [user, savedMovies, seenIds, diary, programmes, filters.providers, region, useDiaryPrior, syncProfile]);
+
+  const getLocalMigrationData = useCallback(
+    () => ({
+      savedMovies,
+      seenIds,
+      diary,
+      programmes,
+      providers: filters.providers || [],
+      region,
+      useDiaryPrior,
+    }),
+    [savedMovies, seenIds, diary, programmes, filters.providers, region, useDiaryPrior]
+  );
+
+  const handleInviteFriendToNewRoom = useCallback(
+    async (friend) => {
+      const displayName = user?.name || 'Host';
+      const created = await createRoom(displayName, filters);
+      if (created?.ok && friend?.id) {
+        await inviteFriend(friend.id);
+      }
+    },
+    [user, filters, createRoom, inviteFriend]
+  );
+
+  const handleAcceptInvite = useCallback(
+    async (invite) => {
+      if (!invite?.roomCode) return;
+      const displayName = user?.name || 'Guest';
+      const reply = await joinRoom(invite.roomCode, displayName);
+      if (reply?.ok) {
+        dismissInvite();
+        setStageOpen(false);
+        setSolo(null);
+        setBracket(null);
+        setQuickOverlap(null);
+      }
+    },
+    [user, joinRoom, dismissInvite]
+  );
 
   const handleChangeRegion = useCallback((nextRegion) => {
     setRegion(nextRegion);
@@ -386,9 +521,15 @@ export default function GameScreens() {
           })),
           fingerprint: res.tasteSignal?.fingerprint ?? null,
         });
+        // Gently reinforce the signed-in user's rolling 384d long-term taste vector.
+        if (user) {
+          syncProfile({
+            reinforceMovieIds: res.recommendations.slice(0, 3).map((r) => r.movie.id),
+          }).catch(() => {});
+        }
       }
     },
-    [reduced, archiveProgramme]
+    [reduced, archiveProgramme, user, syncProfile]
   );
 
   const handleStartSolo = useCallback(
@@ -674,6 +815,9 @@ export default function GameScreens() {
           moodPreset: opts.moodPreset,
           seedMovie: opts.seedMovie,
         });
+      } else if (action === 'friends') {
+        setDrawerTabOnHome('friends');
+        setOpenDrawerOnHome(true);
       } else if (action === 'multiplayer') {
         setOpenMultiOnHome(true);
       } else if (action === 'bracket') {
@@ -727,20 +871,40 @@ export default function GameScreens() {
   }, []);
 
   const paletteOverlay = (
-    <AnimatePresence>
-      {cmdkOpen && (
-        <CommandPalette
-          open={cmdkOpen}
-          onClose={() => setCmdkOpen(false)}
-          theme={theme}
-          soundEnabled={soundEnabled}
-          onToggleTheme={toggleTheme}
-          onToggleSound={handleToggleSound}
-          onSelectAction={handleCmdKAction}
-          onSeedFilm={handleCmdKSeedFilm}
-        />
-      )}
-    </AnimatePresence>
+    <>
+      <AnimatePresence>
+        {cmdkOpen && (
+          <CommandPalette
+            open={cmdkOpen}
+            onClose={() => setCmdkOpen(false)}
+            theme={theme}
+            soundEnabled={soundEnabled}
+            onToggleTheme={toggleTheme}
+            onToggleSound={handleToggleSound}
+            onSelectAction={handleCmdKAction}
+            onSeedFilm={handleCmdKSeedFilm}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {authModalOpen && (
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            getLocalMigrationData={getLocalMigrationData}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {incomingInvite && (
+          <InviteToast
+            invite={incomingInvite}
+            onAccept={handleAcceptInvite}
+            onDismiss={dismissInvite}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 
   const handleCreateAsyncParty = useCallback(
@@ -1013,6 +1177,61 @@ export default function GameScreens() {
     );
   }
 
+  // --- Instant Zero-Round Friend Taste Overlap ---
+  if (quickOverlap) {
+    return (
+      <div className="min-h-dvh ambient-bg flex flex-col">
+        <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setQuickOverlap(null)}
+            className={`${quietButton} cursor-pointer`}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back
+          </button>
+          <ThemeToggle />
+        </header>
+
+        <main className="relative z-10 flex-1 flex justify-center px-4 pb-12 pt-6 sm:pt-10">
+          <div className="w-full max-w-4xl space-y-7">
+            <div className="text-center space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-tungsten">
+                Zero-Round Instant Taste Overlap
+              </p>
+              <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
+                You &amp; {quickOverlap.friend?.name}
+              </h1>
+              <p className={`text-sm ${mutedText}`}>
+                Computed instantly via Nash Social Welfare from both your saved long-term Taste Vectors.
+              </p>
+            </div>
+
+            {quickOverlap.chemistry && <GroupChemistryCard chemistry={quickOverlap.chemistry} />}
+
+            <MatchBreakdown
+              recommendations={quickOverlap.recommendations}
+              savedIds={savedIds}
+              region={region}
+              onToggleSave={handleToggleSave}
+              onFetchDoubleFeature={handleFetchDoubleFeature}
+              onExportTicket={() =>
+                exportScreeningTicketPNG({
+                  eyebrow: `INSTANT OVERLAP · YOU & ${(quickOverlap.friend?.name || '').toUpperCase()}`,
+                  recommendations: quickOverlap.recommendations,
+                  chemistry: quickOverlap.chemistry,
+                  isMultiplayer: true,
+                })
+              }
+              isMultiplayer
+            />
+          </div>
+        </main>
+        {paletteOverlay}
+      </div>
+    );
+  }
+
   // --- Full-Viewport Curved 3D IMAX Poster Vault Opening Screen ---
   if (stageOpen && !solo && !bracket) {
     return (
@@ -1049,6 +1268,7 @@ export default function GameScreens() {
         onSelectSeedMovie={setSeedMovie}
         initialMultiOpen={openMultiOnHome}
         initialRoomDrawerOpen={openDrawerOnHome}
+        initialDrawerTab={drawerTabOnHome}
         onOpenStage={() => setStageOpen(true)}
         onOpenCmdK={() => setCmdkOpen(true)}
         soundEnabled={soundEnabled}
@@ -1058,6 +1278,8 @@ export default function GameScreens() {
         onCreateAsyncParty={handleCreateAsyncParty}
         onStartSavedList={handleStartSavedList}
         onStartSavedBracket={handleStartSavedBracket}
+        onInviteFriendToNewRoom={handleInviteFriendToNewRoom}
+        onQuickOverlapResults={setQuickOverlap}
         soloStarting={soloBusy}
         soloError={soloError}
         savedMovies={savedMovies}

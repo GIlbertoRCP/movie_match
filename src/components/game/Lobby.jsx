@@ -6,6 +6,7 @@ import {
   LogOut,
   Play,
   QrCode as QrIcon,
+  Send,
   Share2,
   ShieldBan,
   Sparkles,
@@ -18,6 +19,7 @@ import ThemeToggle from '../ThemeToggle';
 import ContextBar from '../ContextBar';
 import QrCode from '../QrCode';
 import { useGame } from '../../game/useGame';
+import { useAuth } from '../../context/auth';
 import { errorMessage } from '../../game/errors';
 import { inputClass, primaryButton, secondaryButton, quietButton, tagChip, tungstenButton, tungstenChip, mutedText } from '../ui';
 
@@ -38,7 +40,10 @@ function shareLink(code) {
 }
 
 export default function Lobby({ meta }) {
-  const { room, me, setRoomFilters, setDealbreaker, mergeRoomWatchlist, startCalibration, leave } = useGame();
+  const { room, me, setRoomFilters, setDealbreaker, mergeRoomWatchlist, startCalibration, inviteFriend, leave } =
+    useGame();
+  const { user, friendsData } = useAuth();
+  const [invitedIds, setInvitedIds] = useState(() => new Set());
   const [watchlistInfo, setWatchlistInfo] = useState(null);
   const [guestWatchlistText, setGuestWatchlistText] = useState('');
   const [guestMergeStatus, setGuestMergeStatus] = useState(null);
@@ -271,6 +276,48 @@ export default function Lobby({ meta }) {
                 </li>
               ))}
             </ul>
+
+            {/* 1-Click Live Friend Invites (when signed in) */}
+            {user && friendsData?.friends?.length > 0 && (
+              <div className="mt-4 space-y-2">
+                <p className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
+                  Invite friends in 1 click
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {friendsData.friends.map((f) => {
+                    const sent = invitedIds.has(f.id);
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        disabled={sent}
+                        onClick={async () => {
+                          const reply = await inviteFriend(f.id);
+                          if (reply.ok) {
+                            setInvitedIds((prev) => new Set([...prev, f.id]));
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
+                          sent
+                            ? 'border-tungsten bg-tungsten-soft text-tungsten'
+                            : 'border-[#E5DFD4] bg-white/75 text-stone-800 hover:border-tungsten dark:border-[#2B2723] dark:bg-[#1A1816] dark:text-stone-200'
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${f.online ? 'bg-emerald-500' : 'bg-stone-400'}`}
+                        />
+                        <span>{f.name}</span>
+                        {sent ? (
+                          <Check size={11} aria-hidden="true" />
+                        ) : (
+                          <Send size={11} className="text-tungsten" aria-hidden="true" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
 
           {isHost ? (

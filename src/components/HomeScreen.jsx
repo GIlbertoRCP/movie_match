@@ -10,6 +10,7 @@ import {
   Loader2,
   Sparkles,
   Trophy,
+  UserCircle2,
   Users,
   Volume2,
   VolumeX,
@@ -19,6 +20,7 @@ import ThemeToggle from './ThemeToggle';
 import ContextBar from './ContextBar';
 import ScreeningRoom from './ScreeningRoom';
 import { useGame, roomCodeFromUrl } from '../game/useGame';
+import { useAuth } from '../context/auth';
 import { errorMessage } from '../game/errors';
 import { inputClass, primaryButton, secondaryButton, quietButton, tungstenButton, mutedText } from './ui';
 
@@ -146,6 +148,7 @@ export default function HomeScreen({
   onSelectSeedMovie = null,
   initialMultiOpen = false,
   initialRoomDrawerOpen = false,
+  initialDrawerTab = null,
   onOpenStage = null,
   onOpenCmdK = null,
   soundEnabled = false,
@@ -155,6 +158,8 @@ export default function HomeScreen({
   onCreateAsyncParty = null,
   onStartSavedList,
   onStartSavedBracket,
+  onInviteFriendToNewRoom = null,
+  onQuickOverlapResults = null,
   soloStarting,
   soloError,
   savedMovies = [],
@@ -173,10 +178,12 @@ export default function HomeScreen({
   onClearSeen,
 }) {
   const { createRoom, joinRoom, notice, savedName, connected } = useGame();
+  const { user, friendsData, setAuthModalOpen } = useAuth();
   const initialCode = roomCodeFromUrl();
   const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
   const [roomDrawerOpen, setRoomDrawerOpen] = useState(initialRoomDrawerOpen);
-  const [name, setName] = useState(savedName);
+  const [drawerTab, setDrawerTab] = useState(initialDrawerTab);
+  const [name, setName] = useState(user?.name || savedName);
   const [partyTitle, setPartyTitle] = useState('');
   const [code, setCode] = useState(initialCode);
   const [pending, setPending] = useState(null); // 'create' | 'join' | 'async'
@@ -276,7 +283,10 @@ export default function HomeScreen({
           </button>
           <button
             type="button"
-            onClick={() => setRoomDrawerOpen(true)}
+            onClick={() => {
+              setDrawerTab(null);
+              setRoomDrawerOpen(true);
+            }}
             className={`${quietButton} cursor-pointer`}
           >
             <Bookmark size={15} aria-hidden="true" />
@@ -284,6 +294,30 @@ export default function HomeScreen({
             {archiveCount > 0 && (
               <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-tungsten-soft border border-tungsten px-1 font-serif text-[10px] tabular-nums text-tungsten">
                 {archiveCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (user) {
+                setDrawerTab('friends');
+                setRoomDrawerOpen(true);
+              } else {
+                setAuthModalOpen(true);
+              }
+            }}
+            className={`${quietButton} cursor-pointer`}
+          >
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt="" className="h-4.5 w-4.5 rounded-full object-cover" />
+            ) : (
+              <UserCircle2 size={15} className={user ? 'text-tungsten' : ''} aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{user ? `@${user.handle}` : 'Sign in'}</span>
+            {friendsData?.incomingRequests?.length > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-tungsten px-1 text-[10px] font-bold text-stone-50 dark:text-[#141210]">
+                {friendsData.incomingRequests.length}
               </span>
             )}
           </button>
@@ -565,6 +599,7 @@ export default function HomeScreen({
       <AnimatePresence>
         {roomDrawerOpen && (
           <ScreeningRoom
+            initialTab={drawerTab}
             savedMovies={savedMovies}
             diary={diary}
             seenCount={seenCount}
@@ -579,6 +614,8 @@ export default function HomeScreen({
             onClearProgrammes={onClearProgrammes}
             onStartSavedList={onStartSavedList}
             onStartSavedBracket={onStartSavedBracket}
+            onInviteFriendToNewRoom={onInviteFriendToNewRoom}
+            onQuickOverlapResults={onQuickOverlapResults}
             onExportBackup={onExportBackup}
             onImportBackup={onImportBackup}
             busy={soloStarting}

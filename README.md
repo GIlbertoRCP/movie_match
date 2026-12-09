@@ -112,6 +112,9 @@ npm --prefix server run benchmark
 | Variable | Where | Purpose |
 |---|---|---|
 | `TMDB_READ_TOKEN` (or `TMDB_API_KEY`) | server | TMDB credentials for building the catalog and proxy endpoints |
+| `GOOGLE_CLIENT_ID` | server | Optional Google OAuth Client ID for Sign in with Google (local dev quick-switch enabled automatically when unset) |
+| `SESSION_SECRET` | server | Secret for HMAC-SHA256 session tokens (auto-generated on Render via `render.yaml`) |
+| `DATABASE_URL` | server | Optional PostgreSQL connection string (Neon / Supabase / Render Postgres); falls back to local `server/data/accounts.json` |
 | `CATALOG_META_FILE` / `CATALOG_VEC_FILE` | server | Custom paths for `catalog.meta.json` and `catalog.vec.bin` |
 | `PLEX_URL` & `PLEX_TOKEN` | server | Optional Plex connector to boost or restrict owned library films |
 | `JELLYFIN_URL` & `JELLYFIN_API_KEY` | server | Optional Jellyfin connector to boost or restrict owned library films |

@@ -7,12 +7,14 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trophy,
+  UserCircle2,
   Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import PosterVault3D from './PosterVault3D';
+import { useAuth } from '../context/auth';
 import { cinemaAudio } from '../utils/cinemaFx';
 import { tagChip, tungstenButton } from './ui';
 
@@ -38,6 +40,7 @@ export default function CinemaLanding({
   onOpenCmdK,
   onEnterApp, // (action: 'start_solo' | 'console' | 'bracket' | 'multiplayer', opts?: { moodPreset?, seedMovie? }) => void
 }) {
+  const { user, friendsData, setAuthModalOpen } = useAuth();
   const [selectedMood, setSelectedMood] = useState(null);
   const [hoveredMood, setHoveredMood] = useState(null);
   const [hoveredFilm, setHoveredFilm] = useState(null);
@@ -156,6 +159,24 @@ export default function CinemaLanding({
             }`}
           >
             {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (user ? triggerLaunch('friends') : setAuthModalOpen(true))}
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-700/70 bg-[#141210]/75 px-3 py-1.5 text-xs text-stone-200 backdrop-blur-sm hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
+          >
+            {user?.avatarUrl ? (
+              <img src={user.avatarUrl} alt="" className="h-4 w-4 rounded-full object-cover" />
+            ) : (
+              <UserCircle2 size={14} aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{user ? `@${user.handle}` : 'Sign in'}</span>
+            {friendsData?.incomingRequests?.length > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E59A4D] px-1 text-[10px] font-bold text-[#141210]">
+                {friendsData.incomingRequests.length}
+              </span>
+            )}
           </button>
 
           <button

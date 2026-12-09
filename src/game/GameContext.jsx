@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { io } from 'socket.io-client';
 import { BACKEND_URL } from '../config';
 import { GameContext } from './useGame';
+import { useAuth } from '../context/auth';
 
 const SESSION_KEY = 'movie-match:v2-session';
 const ACK_TIMEOUT_MS = 8_000;
@@ -34,12 +35,23 @@ function setRoomInUrl(code) {
 }
 
 export function GameProvider({ children }) {
+  const { token, refreshFriends } = useAuth();
   const socketRef = useRef(null);
   const sessionRef = useRef(readSession());
+  const tokenRef = useRef(token);
   const [room, setRoom] = useState(null);
   const [connected, setConnected] = useState(false);
   const [resuming, setResuming] = useState(Boolean(sessionRef.current));
   const [notice, setNotice] = useState(null);
+  const [incomingInvite, setIncomingInvite] = useState(null);
+
+  useEffect(() => {
+    tokenRef.current = token;
+    const socket = socketRef.current;
+    if (socket?.connected) {
+      socket.emit('auth:identify', { token: token || null }, () => {});
+    }
+  }, [token]);
 
   const applyState = useCallback((state) => {
     if (!state) return;
@@ -92,6 +104,9 @@ export function GameProvider({ children }) {
     socketRef.current = socket;
     socket.on('connect', () => {
       setConnected(true);
+      if (tokenRef.current) {
+        socket.emit('auth:identify', { token: tokenRef.current }, () => {});
+      }
       resume();
     });
     socket.on('disconnect', () => setConnected(false));
@@ -99,8 +114,10 @@ export function GameProvider({ children }) {
     socket.on('room:state', applyState);
     socket.on('room:consensus', applyConsensus);
     socket.on('session:replaced', () => forgetSession('replaced'));
+    socket.on('invite:received', (payload) => setIncomingInvite(payload));
+    socket.on('friends:update', () => refreshFriends());
     return () => socket.disconnect();
-  }, [applyConsensus, applyState, forgetSession, resume]);
+  }, [applyConsensus, applyState, forgetSession, refreshFriends, resume]);
 
   const enterRoom = useCallback(
     (reply, name) => {
@@ -143,6 +160,8 @@ export function GameProvider({ children }) {
         if (reply.ok) applyState(reply.state);
         return reply;
       },
+      inviteFriend: (friendId) => call('room:inviteFriend', { friendId }),
+      dismissInvite: () => setIncomingInvite(null),
       excludeRoomMovie: (movieId, action = 'not_tonight') =>
         call('room:action', { action, movieId }),
       async leave() {
@@ -161,10 +180,11 @@ export function GameProvider({ children }) {
       connected,
       resuming,
       notice,
+      incomingInvite,
       savedName: sessionRef.current?.name ?? '',
       ...actions,
     }),
-    [room, connected, resuming, notice, actions]
+    [room, connected, resuming, notice, incomingInvite, actions]
   );
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>;

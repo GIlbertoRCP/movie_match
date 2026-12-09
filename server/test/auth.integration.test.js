@@ -1,0 +1,179 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { io as createClient } from 'socket.io-client';
+import { createGameServer } from '../app.js';
+import { createAccountStore } from '../db/accountStore.js';
+
+function waitForEvent(socket, event, predicate = () => true, timeoutMs = 4_000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off(event, onEvent);
+      reject(new Error(`Timed out waiting for ${event}`));
+    }, timeoutMs);
+    function onEvent(payload) {
+      if (predicate(payload)) {
+        clearTimeout(timer);
+        socket.off(event, onEvent);
+        resolve(payload);
+      }
+    }
+    socket.on(event, onEvent);
+  });
+}
+
+describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
+  let server;
+  let baseUrl;
+  let clients = [];
+
+  beforeEach(async () => {
+    clients = [];
+    server = createGameServer({
+      accountStore: createAccountStore({ databaseUrl: null, filePath: null }), // isolated in-memory
+      allowDevAuth: true,
+      sessionSecret: 'test-session-secret-1234567890',
+      logger: { error: () => {}, info: () => {} },
+    });
+    await new Promise((resolve) => server.httpServer.listen(0, '127.0.0.1', resolve));
+    const { port } = server.httpServer.address();
+    baseUrl = `http://127.0.0.1:${port}`;
+  });
+
+  afterEach(async () => {
+    for (const c of clients) c.disconnect();
+    await server.close();
+  });
+
+  async function api(path, { method = 'GET', token = null, body = null } = {}) {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: res.status, data: await res.json() };
+  }
+
+  async function connectSocket(token) {
+    const socket = createClient(baseUrl, { transports: ['websocket'] });
+    clients.push(socket);
+    await waitForEvent(socket, 'connect');
+    const idAck = await socket.emitWithAck('auth:identify', { token });
+    expect(idAck.ok).toBe(true);
+    expect(idAck.identified).toBe(true);
+    return socket;
+  }
+
+  it('signs in two users, migrates local data, builds friendship, computes instant overlap, and sends a live 1-click room invite', async () => {
+    const cfg = await api('/api/auth/config');
+    expect(cfg.status).toBe(200);
+    expect(cfg.data.devAuthEnabled).toBe(true);
+
+    // Sign in User A with local Saved List & Diary migration
+    const aLogin = await api('/api/auth/dev', {
+      method: 'POST',
+      body: {
+        name: 'Gilberto',
+        email: 'gilberto@test.local',
+        handle: 'gilberto',
+        localData: {
+          savedMovies: [
+            { id: 496243, title: 'Parasite', year: 2019 },
+            { id: 329865, title: 'Arrival', year: 2016 },
+          ],
+          diary: [{ id: 496243, title: 'Parasite', year: 2019, rating: 'loved' }],
+        },
+      },
+    });
+    expect(aLogin.status).toBe(200);
+    expect(aLogin.data.user.handle).toBe('gilberto');
+    expect(aLogin.data.user.data.savedMovies).toHaveLength(2);
+    expect(aLogin.data.user.fingerprint).toHaveLength(6);
+
+    // Sign in User B with overlapping saved movie (Arrival) & loved diary film
+    const bLogin = await api('/api/auth/dev', {
+      method: 'POST',
+      body: {
+        name: 'Maya',
+        email: 'maya@test.local',
+        handle: 'maya',
+        localData: {
+          savedMovies: [{ id: 329865, title: 'Arrival', year: 2016 }],
+          diary: [{ id: 329865, title: 'Arrival', year: 2016, rating: 'loved' }],
+        },
+      },
+    });
+    expect(bLogin.status).toBe(200);
+
+    // User A edits handle & reinforces rolling taste vector
+    const patched = await api('/api/auth/profile', {
+      method: 'PATCH',
+      token: aLogin.data.token,
+      body: {
+        handle: 'gilberto_cinema',
+        reinforceMovieIds: [496243, 329865],
+      },
+    });
+    expect(patched.status).toBe(200);
+    expect(patched.data.user.handle).toBe('gilberto_cinema');
+
+    // Search & send friend request from A -> B, then B accepts
+    const search = await api('/api/friends/search?q=may', { token: aLogin.data.token });
+    expect(search.data.results[0].handle).toBe('maya');
+
+    const reqSent = await api('/api/friends/request', {
+      method: 'POST',
+      token: aLogin.data.token,
+      body: { handle: 'maya' },
+    });
+    expect(reqSent.status).toBe(200);
+    expect(reqSent.data.status).toBe('pending');
+
+    const bFriendsBefore = await api('/api/friends', { token: bLogin.data.token });
+    expect(bFriendsBefore.data.incomingRequests).toHaveLength(1);
+
+    const accepted = await api('/api/friends/respond', {
+      method: 'POST',
+      token: bLogin.data.token,
+      body: { requesterId: aLogin.data.user.id, accept: true },
+    });
+    expect(accepted.status).toBe(200);
+
+    // Connect both sockets -> live presence + shared saved movie + compatibility %
+    const [sockA, sockB] = await Promise.all([
+      connectSocket(aLogin.data.token),
+      connectSocket(bLogin.data.token),
+    ]);
+
+    const aFriends = await api('/api/friends', { token: aLogin.data.token });
+    expect(aFriends.data.friends).toHaveLength(1);
+    const mayaCard = aFriends.data.friends[0];
+    expect(mayaCard.online).toBe(true);
+    expect(mayaCard.compatibilityPct).toBeGreaterThan(20);
+    expect(mayaCard.sharedSavedMovies.map((m) => m.id)).toContain(329865);
+
+    // Zero-round Instant Taste Overlap between A & B
+    const overlap = await api(`/api/friends/${bLogin.data.user.id}/quick-overlap`, {
+      method: 'POST',
+      token: aLogin.data.token,
+      body: {},
+    });
+    expect(overlap.status).toBe(200);
+    expect(overlap.data.recommendations).toHaveLength(3);
+    expect(overlap.data.chemistry.playerFingerprints).toHaveLength(2);
+
+    // User A creates a Watch Party room and fires a live 1-click invite to Maya over Socket.io!
+    const createdRoom = await sockA.emitWithAck('room:create', { name: 'Gilberto' });
+    expect(createdRoom.ok).toBe(true);
+
+    const invitePromise = waitForEvent(sockB, 'invite:received');
+    const invAck = await sockA.emitWithAck('room:inviteFriend', { friendId: bLogin.data.user.id });
+    expect(invAck.ok).toBe(true);
+    expect(invAck.delivered).toBe(true);
+
+    const receivedInvite = await invitePromise;
+    expect(receivedInvite.roomCode).toBe(createdRoom.code);
+    expect(receivedInvite.fromUser.handle).toBe('gilberto_cinema');
+  });
+});

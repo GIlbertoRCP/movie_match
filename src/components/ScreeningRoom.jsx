@@ -16,10 +16,13 @@ import {
   Trash2,
   Trophy,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { searchCatalog } from '../api/soloApi';
+import { useAuth } from '../context/auth';
 import TasteFingerprint from './TasteFingerprint';
+import FriendsHub from './FriendsHub';
 import { quietButton, secondaryButton, tagChip, tungstenButton, mutedText } from './ui';
 
 const RATINGS = [
@@ -39,6 +42,7 @@ function formatShortDate(iso) {
 // Persistent zero-login Personal Screening Room: Saved List, Watch Diary (with taste-prior toggle),
 // Past Programmes archive (with mini Taste Fingerprint SVGs), and JSON backup/restore.
 export default function ScreeningRoom({
+  initialTab = null,
   savedMovies = [],
   diary = [],
   seenCount = 0,
@@ -53,13 +57,16 @@ export default function ScreeningRoom({
   onClearProgrammes,
   onStartSavedList,
   onStartSavedBracket,
+  onInviteFriendToNewRoom = null,
+  onQuickOverlapResults = null,
   onExportBackup,
   onImportBackup,
   busy = false,
   onClose,
 }) {
+  const { user, friendsData } = useAuth();
   const [tab, setTab] = useState(
-    savedMovies.length > 0 ? 'saved' : diary.length > 0 ? 'diary' : 'programmes'
+    initialTab || (savedMovies.length > 0 ? 'saved' : diary.length > 0 ? 'diary' : 'friends')
   );
   const [copiedSaved, setCopiedSaved] = useState(false);
   const [logQuery, setLogQuery] = useState('');
@@ -129,10 +136,12 @@ export default function ScreeningRoom({
     event.target.value = '';
   }
 
+  const friendsCount = (friendsData?.friends?.length || 0) + (friendsData?.incomingRequests?.length || 0);
   const tabs = [
     { id: 'saved', label: 'Saved', count: savedMovies.length, icon: Bookmark },
     { id: 'diary', label: 'Watch Diary', count: diary.length, icon: BookOpen },
     { id: 'programmes', label: 'Programmes', count: programmes.length, icon: History },
+    { id: 'friends', label: 'Friends', count: friendsCount, icon: Users },
   ];
 
   const lovedCount = diary.filter((d) => d.rating === 'loved').length;
@@ -157,7 +166,7 @@ export default function ScreeningRoom({
         <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-4 border-b border-[#EAE4D9] dark:border-[#2A2622]">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
-              Personal Archive · Stored Locally
+              {user ? `Cloud Synced · @${user.handle}` : 'Personal Archive · Stored Locally'}
             </p>
             <h2
               id="screening-room-title"
@@ -525,6 +534,16 @@ export default function ScreeningRoom({
                 </div>
               )}
             </>
+          )}
+          {/* FRIENDS & CHEMISTRY HUB */}
+          {tab === 'friends' && (
+            <FriendsHub
+              onInviteFriendToNewRoom={onInviteFriendToNewRoom}
+              onStartSharedWatchlist={onStartSavedList}
+              onStartSharedBracket={onStartSavedBracket}
+              onQuickOverlapResults={onQuickOverlapResults}
+              onCloseDrawer={onClose}
+            />
           )}
         </div>
 
