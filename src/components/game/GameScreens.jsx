@@ -168,7 +168,7 @@ export default function GameScreens() {
   useEffect(() => {
     let active = true;
     const id = setTimeout(() => {
-      fetchPoolCount({ filters, moodPreset: filters.moodPreset, seenIds })
+      fetchPoolCount({ filters: { ...filters, region }, moodPreset: filters.moodPreset, seenIds })
         .then((res) => {
           if (active && typeof res.poolSize === 'number') setLivePoolSize(res.poolSize);
         })
@@ -178,7 +178,7 @@ export default function GameScreens() {
       active = false;
       clearTimeout(id);
     };
-  }, [filters, seenIds]);
+  }, [filters, region, seenIds]);
 
   const handleChangeFilters = useCallback((next) => {
     setFilters(next);
@@ -348,7 +348,7 @@ export default function GameScreens() {
     try {
       const targetRounds = format === 'deep' ? 10 : filters.totalRounds || 6;
       const res = await startSoloCalibration({
-        filters,
+        filters: { ...filters, region },
         moodPreset: filters.moodPreset,
         totalRounds: targetRounds,
         seenIds,
@@ -363,14 +363,14 @@ export default function GameScreens() {
     } finally {
       setSoloBusy(false);
     }
-  }, [filters, format, seenIds, seedMovie, likedHistoryIds, triggerRevealIfNeeded]);
+  }, [filters, format, region, seenIds, seedMovie, likedHistoryIds, triggerRevealIfNeeded]);
 
   const handleStartBracket = useCallback(async () => {
     setSoloBusy(true);
     setSoloError(null);
     try {
       const res = await startBracket({
-        filters,
+        filters: { ...filters, region },
         moodPreset: filters.moodPreset,
         seenIds,
       });
@@ -381,7 +381,7 @@ export default function GameScreens() {
     } finally {
       setSoloBusy(false);
     }
-  }, [filters, seenIds]);
+  }, [filters, region, seenIds]);
 
   const handleStartSavedList = useCallback(
     async (savedMovieIds) => {
@@ -503,8 +503,8 @@ export default function GameScreens() {
   }, [solo, extendingBusy]);
 
   const handleFetchDoubleFeature = useCallback(
-    (movieId) => fetchDoubleFeature({ movieId, filters, seenIds }),
-    [filters, seenIds]
+    (movieId) => fetchDoubleFeature({ movieId, filters: { ...filters, region }, seenIds }),
+    [filters, region, seenIds]
   );
 
   const handleSoloMoreLikeThis = useCallback(

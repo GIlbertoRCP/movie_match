@@ -257,7 +257,7 @@ export function findDoubleFeature(store, { movieId, filter = {}, excludedIds = n
 
   for (const idx of eligible) {
     const m = movies[idx];
-    if (sharesFranchise(primary.title, m.title)) continue;
+    if (sharesFranchise(primary, m)) continue;
     const cos = dotPairFlat(vectors, offP, idx * dim, dim);
     // Sweet spot: thematically connected (~0.42 cosine), penalize near-clones (>0.72).
     const sweetSpot = 1 - Math.abs(cos - 0.42) * 1.4;

@@ -8,6 +8,7 @@ import zlib from 'zlib';
 
 export const CATALOG_VERSION = 2;
 export const EMBEDDING_DIM = 384;
+export const SUPPORTED_PROVIDER_REGIONS = ['US', 'CA', 'GB', 'AU', 'DE', 'FR', 'ES', 'MX'];
 
 const LANGUAGE_NAMES = {
   en: 'English',
@@ -107,6 +108,21 @@ function extractRegionProviders(watchProviders, region = 'US') {
   };
 }
 
+function extractMultiRegionProviders(watchProviders, regions = SUPPORTED_PROVIDER_REGIONS) {
+  const byRegion = {};
+  for (const reg of regions) {
+    const p = extractRegionProviders(watchProviders, reg);
+    if (p.flatrate.length > 0 || p.free.length > 0 || p.rent.length > 0) {
+      byRegion[reg] = {
+        flatrate: p.flatrate,
+        free: p.free,
+        hasRent: p.rent.length > 0,
+      };
+    }
+  }
+  return Object.keys(byRegion).length > 0 ? byRegion : undefined;
+}
+
 // Converts a TMDB /movie/:id?append_to_response=credits,keywords,watch/providers
 // response into a normalized MovieMatch v2 catalog record.
 export function toCatalogEntry(details, { region = 'US' } = {}) {
@@ -129,6 +145,7 @@ export function toCatalogEntry(details, { region = 'US' } = {}) {
     .filter(Boolean);
   const overview = String(details.overview || '').trim();
   const tagline = String(details.tagline || '').trim();
+  const collectionId = details.belongs_to_collection?.id ?? undefined;
 
   const entry = {
     id: details.id,
@@ -137,6 +154,7 @@ export function toCatalogEntry(details, { region = 'US' } = {}) {
       details.original_title && details.original_title !== details.title
         ? details.original_title
         : undefined,
+    collectionId,
     year,
     decade: decadeOf(year),
     runtime,
@@ -155,6 +173,7 @@ export function toCatalogEntry(details, { region = 'US' } = {}) {
     posterPath: details.poster_path,
     backdropPath: details.backdrop_path || undefined,
     providers: extractRegionProviders(details['watch/providers'], region),
+    providersByRegion: extractMultiRegionProviders(details['watch/providers']),
   };
 
   return entry;
@@ -177,9 +196,9 @@ async function mapLimit(items, limit, fn) {
 export async function fetchCatalogFromTmdb(
   client,
   {
-    targetCount = 3500,
-    minVoteCount = 250,
-    concurrency = 8,
+    targetCount = 4500,
+    minVoteCount = 220,
+    concurrency = 10,
     region = 'US',
     log = () => {},
   } = {}
@@ -198,36 +217,36 @@ export async function fetchCatalogFromTmdb(
     {
       label: 'most voted',
       params: { sort_by: 'vote_count.desc', 'vote_count.gte': minVoteCount, include_adult: 'false' },
-      pages: Math.min(110, Math.ceil((targetCount * 0.55) / 20)),
+      pages: Math.min(160, Math.ceil((targetCount * 0.58) / 20)),
       minVotes: minVoteCount,
     },
     {
       label: 'top rated',
-      params: { sort_by: 'vote_average.desc', 'vote_count.gte': Math.max(300, minVoteCount), include_adult: 'false' },
-      pages: Math.min(60, Math.ceil((targetCount * 0.25) / 20)),
-      minVotes: Math.max(300, minVoteCount),
+      params: { sort_by: 'vote_average.desc', 'vote_count.gte': Math.max(250, minVoteCount), include_adult: 'false' },
+      pages: Math.min(80, Math.ceil((targetCount * 0.25) / 20)),
+      minVotes: Math.max(250, minVoteCount),
     },
     {
       label: 'popular recent',
       params: {
         sort_by: 'popularity.desc',
         'primary_release_date.gte': '2018-01-01',
-        'vote_count.gte': Math.min(150, minVoteCount),
+        'vote_count.gte': Math.min(140, minVoteCount),
         include_adult: 'false',
       },
-      pages: Math.min(40, Math.ceil((targetCount * 0.2) / 20)),
-      minVotes: Math.min(150, minVoteCount),
+      pages: Math.min(55, Math.ceil((targetCount * 0.22) / 20)),
+      minVotes: Math.min(140, minVoteCount),
     },
     {
       label: 'international acclaimed',
       params: {
         sort_by: 'vote_count.desc',
         without_original_language: 'en',
-        'vote_count.gte': Math.min(200, minVoteCount),
+        'vote_count.gte': Math.min(180, minVoteCount),
         include_adult: 'false',
       },
-      pages: Math.min(40, Math.ceil((targetCount * 0.2) / 20)),
-      minVotes: Math.min(200, minVoteCount),
+      pages: Math.min(55, Math.ceil((targetCount * 0.22) / 20)),
+      minVotes: Math.min(180, minVoteCount),
     },
   ];
 

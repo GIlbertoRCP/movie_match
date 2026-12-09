@@ -311,11 +311,11 @@ export function selectNextPair(store, session) {
 
   let eligible = candidateIndices.filter((idx) => isEligible(idx, false));
   if (eligible.length > 24 && shownIds.size > 0) {
-    const shownTitles = [...shownIds]
-      .map((id) => store.getMovieById(id)?.title)
+    const shownMovies = [...shownIds]
+      .map((id) => store.getMovieById(id))
       .filter(Boolean);
     const freshFranchise = eligible.filter(
-      (idx) => !shownTitles.some((t) => sharesFranchise(t, movies[idx].title))
+      (idx) => !shownMovies.some((sm) => sharesFranchise(sm, movies[idx]))
     );
     if (freshFranchise.length >= 10) eligible = freshFranchise;
   }
@@ -737,9 +737,9 @@ export function recommendTopK(store, session, k = 3) {
   const chosen = [];
   for (const cand of scored) {
     if (chosen.length >= k) break;
-    const candTitle = movies[cand.idx].title;
+    const candMovie = movies[cand.idx];
     const duplicateFranchise = chosen.some((prev) =>
-      sharesFranchise(movies[prev.idx].title, candTitle)
+      sharesFranchise(movies[prev.idx], candMovie)
     );
     const tooClose = chosen.some(
       (prev) => dotPairFlat(vectors, prev.idx * dim, cand.idx * dim, dim) > 0.68
@@ -905,8 +905,8 @@ export function selectBracketFilms(
     let bestVal = -Infinity;
     for (const cand of topSlice) {
       if (picked.includes(cand)) continue;
-      const candTitle = movies[cand.idx].title;
-      if (picked.some((p) => sharesFranchise(movies[p.idx].title, candTitle)) && topSlice.length > targetSize + 6) {
+      const candMovie = movies[cand.idx];
+      if (picked.some((p) => sharesFranchise(movies[p.idx], candMovie)) && topSlice.length > targetSize + 6) {
         continue;
       }
       let maxCos = -1;
@@ -972,11 +972,11 @@ export function findSimilarMovies(
   const chosen = [];
   for (const cand of scored) {
     if (chosen.length >= k) break;
-    const candTitle = movies[cand.idx].title;
-    if (sharesFranchise(seedMovie.title, candTitle) && scored.length > k + 5) continue;
+    const candMovie = movies[cand.idx];
+    if (sharesFranchise(seedMovie, candMovie) && scored.length > k + 5) continue;
     const dup = chosen.some(
       (prev) =>
-        sharesFranchise(movies[prev.idx].title, candTitle) ||
+        sharesFranchise(movies[prev.idx], candMovie) ||
         dotPairFlat(vectors, prev.idx * dim, cand.idx * dim, dim) > 0.72
     );
     if (dup && scored.length > k + 5) continue;

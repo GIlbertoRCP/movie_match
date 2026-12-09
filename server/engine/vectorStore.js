@@ -74,10 +74,23 @@ const TITLE_STOP_WORDS = new Set([
   'from', 'into', 'part', 'chapter', 'movie', 'film', 'story', 'tale',
 ]);
 
-// Detects when two titles belong to the same franchise (e.g. "Dawn of the Planet
-// of the Apes" & "War for the Planet of the Apes", "Men in Black II" & "Men in
-// Black: International", "Toy Story" & "Toy Story 3").
-export function sharesFranchise(titleA, titleB) {
+// Detects when two films belong to the same franchise via exact TMDB
+// `belongs_to_collection` ID (when available) or title/bigram heuristics.
+export function sharesFranchise(aOrTitle, bOrTitle) {
+  if (
+    aOrTitle &&
+    bOrTitle &&
+    typeof aOrTitle === 'object' &&
+    typeof bOrTitle === 'object' &&
+    aOrTitle.collectionId &&
+    bOrTitle.collectionId &&
+    aOrTitle.collectionId === bOrTitle.collectionId
+  ) {
+    return true;
+  }
+  const titleA = typeof aOrTitle === 'object' ? aOrTitle?.title : aOrTitle;
+  const titleB = typeof bOrTitle === 'object' ? bOrTitle?.title : bOrTitle;
+
   const norm = (t) =>
     String(t || '')
       .toLowerCase()
@@ -344,6 +357,7 @@ export function createVectorStore({
       providers = null, // array of TMDB provider IDs (flatrate/free)
       includeFree = false,
       includeRent = false,
+      region: filterRegion = null,
       maxRuntime = null,
       decades = null, // array of decade strings e.g. ['1990s', '2000s', 'Classic']
       genres = null, // optional genre names
@@ -352,6 +366,9 @@ export function createVectorStore({
       localMode = 'off', // 'off' | 'restrict' | 'prioritize'
       internationalOnly = false,
     } = filter || {};
+
+    const normRegion = typeof filterRegion === 'string' && filterRegion.length === 2 ? filterRegion.toUpperCase() : null;
+    const useRegionalMap = Boolean(normRegion && normRegion !== region);
 
     const providerFilter = Array.isArray(providers) && providers.length > 0 ? providers.map(Number) : null;
     const decadeFilter = Array.isArray(decades) && decades.length > 0 ? new Set(decades) : null;
@@ -379,17 +396,32 @@ export function createVectorStore({
 
       if (providerFilter || includeFree || includeRent) {
         let playable = false;
-        if (providerFilter) {
-          const pset = providerSets[i];
-          for (let j = 0; j < providerFilter.length; j++) {
-            if (pset.has(providerFilter[j])) {
-              playable = true;
-              break;
+        const regEntry = useRegionalMap ? m.providersByRegion?.[normRegion] : null;
+        if (regEntry) {
+          if (providerFilter) {
+            for (let j = 0; j < providerFilter.length; j++) {
+              const pid = providerFilter[j];
+              if (regEntry.flatrate?.includes(pid) || regEntry.free?.includes(pid)) {
+                playable = true;
+                break;
+              }
             }
           }
+          if (!playable && includeFree && (regEntry.free?.length ?? 0) > 0) playable = true;
+          if (!playable && includeRent && regEntry.hasRent) playable = true;
+        } else {
+          if (providerFilter) {
+            const pset = providerSets[i];
+            for (let j = 0; j < providerFilter.length; j++) {
+              if (pset.has(providerFilter[j])) {
+                playable = true;
+                break;
+              }
+            }
+          }
+          if (!playable && includeFree && freeFlags[i] === 1) playable = true;
+          if (!playable && includeRent && rentFlags[i] === 1) playable = true;
         }
-        if (!playable && includeFree && freeFlags[i] === 1) playable = true;
-        if (!playable && includeRent && rentFlags[i] === 1) playable = true;
         if (!playable && localSet && localSet.has(m.id)) playable = true;
         if (!playable) continue;
       }

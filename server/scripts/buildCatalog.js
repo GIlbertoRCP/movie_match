@@ -32,10 +32,10 @@ const EMBED_SCRIPT = path.join(here, 'embedCatalog.py');
 
 function parseArgs(argv) {
   const opts = {
-    target: 3500,
-    minVotes: 250,
+    target: 4500,
+    minVotes: 220,
     region: 'US',
-    model: 'sentence-transformers/all-MiniLM-L6-v2',
+    model: 'BAAI/bge-small-en-v1.5',
     fromPool: false,
     fallbackEmbed: false,
     skipEmbed: false,
