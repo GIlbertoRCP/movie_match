@@ -7,11 +7,13 @@ import path from 'path';
 import { loadCatalogArtifacts, EMBEDDING_DIM } from '../content/catalog.js';
 import { createStarterCatalog } from '../content/starterCatalog.js';
 import { KNOWN_PROVIDERS, posterUrl, backdropUrl } from '../content/tmdbClient.js';
+import { buildSemanticAxes } from './axes.js';
 
 export const MOOD_PRESETS = [
   {
     id: 'cozy',
     label: 'Cozy & Warm',
+    shortTag: 'Comfort & heart',
     description: 'Comforting, witty, or heartfelt picks',
     genres: ['Comedy', 'Family', 'Animation', 'Romance'],
     keywords: ['cozy', 'heartwarming', 'feel-good', 'whimsical', 'warm', 'found family', 'wholesome'],
@@ -19,6 +21,7 @@ export const MOOD_PRESETS = [
   {
     id: 'tense',
     label: 'Taut & Tense',
+    shortTag: 'Knife-edge suspense',
     description: 'High-stakes thrillers, crime, and sharp suspense',
     genres: ['Thriller', 'Crime', 'Mystery'],
     keywords: ['taut', 'tense', 'cat and mouse', 'paranoia', 'obsession', 'high stakes', 'procedural', 'twist'],
@@ -26,6 +29,7 @@ export const MOOD_PRESETS = [
   {
     id: 'mind-bending',
     label: 'Mind-Bending',
+    shortTag: 'Reality bends',
     description: 'Surreal sci-fi, puzzles, and reality twists',
     genres: ['Science Fiction', 'Mystery', 'Fantasy'],
     keywords: ['mind-bending', 'time loop', 'time travel', 'dreams', 'multiverse', 'surreal', 'memory', 'artificial intelligence'],
@@ -33,6 +37,7 @@ export const MOOD_PRESETS = [
   {
     id: 'laugh',
     label: 'Sharp Comedy',
+    shortTag: 'Witty & bright',
     description: 'Clever satires, capers, and genuine laughs',
     genres: ['Comedy'],
     keywords: ['dark comedy', 'social satire', 'whodunit', 'british humor', 'buddy comedy', 'laugh out loud', 'breezy', 'clever'],
@@ -40,6 +45,7 @@ export const MOOD_PRESETS = [
   {
     id: 'prestige',
     label: 'Prestige Drama',
+    shortTag: 'Rich craft',
     description: 'Acclaimed character studies and rich craft',
     genres: ['Drama', 'History'],
     keywords: ['prestige', 'slow burn', 'coming of age', 'intimate', 'lyrical', 'biopic', 'masterpiece'],
@@ -47,6 +53,7 @@ export const MOOD_PRESETS = [
   {
     id: 'late-night',
     label: 'Late Night',
+    shortTag: 'Neon & midnight',
     description: 'Noir, horror, neon action, and midnight energy',
     genres: ['Horror', 'Thriller', 'Action'],
     keywords: ['late night', 'noir', 'neon', 'cyberpunk', 'psychological horror', 'folk horror', 'revenge', 'adrenaline'],
@@ -54,6 +61,7 @@ export const MOOD_PRESETS = [
   {
     id: 'international',
     label: 'World Cinema',
+    shortTag: 'Global auteurs',
     description: 'Acclaimed non-English films from around the globe',
     genres: [],
     keywords: [],
@@ -66,10 +74,23 @@ const TITLE_STOP_WORDS = new Set([
   'from', 'into', 'part', 'chapter', 'movie', 'film', 'story', 'tale',
 ]);
 
-// Detects when two titles belong to the same franchise (e.g. "Dawn of the Planet
-// of the Apes" & "War for the Planet of the Apes", "Men in Black II" & "Men in
-// Black: International", "Toy Story" & "Toy Story 3").
-export function sharesFranchise(titleA, titleB) {
+// Detects when two films belong to the same franchise via exact TMDB
+// `belongs_to_collection` ID (when available) or title/bigram heuristics.
+export function sharesFranchise(aOrTitle, bOrTitle) {
+  if (
+    aOrTitle &&
+    bOrTitle &&
+    typeof aOrTitle === 'object' &&
+    typeof bOrTitle === 'object' &&
+    aOrTitle.collectionId &&
+    bOrTitle.collectionId &&
+    aOrTitle.collectionId === bOrTitle.collectionId
+  ) {
+    return true;
+  }
+  const titleA = typeof aOrTitle === 'object' ? aOrTitle?.title : aOrTitle;
+  const titleB = typeof bOrTitle === 'object' ? bOrTitle?.title : bOrTitle;
+
   const norm = (t) =>
     String(t || '')
       .toLowerCase()
@@ -273,13 +294,17 @@ export function createVectorStore({
     fameScores[i] = 0.42 * voteNorm + 0.58 * ratingNorm;
   }
 
-  // Precompute mood preset vectors as centroids of matching catalog films.
+  // Precompute mood preset vectors + top representative poster films per mood.
   const moodVectors = new Map();
+  const moodShowcaseIndices = new Map();
+  const usedMoodPosters = new Set();
+
   for (const preset of MOOD_PRESETS) {
     const centroid = new Float32Array(dim);
     let totalWeight = 0;
     const targetGenres = new Set(preset.genres.map((g) => g.toLowerCase()));
     const targetKeywords = new Set(preset.keywords.map((k) => k.toLowerCase()));
+    const scoredMatches = [];
 
     for (let i = 0; i < count; i++) {
       let w = 0;
@@ -297,12 +322,26 @@ export function createVectorStore({
         const off = i * dim;
         for (let d = 0; d < dim; d++) centroid[d] += vectors[off + d] * w;
         totalWeight += w;
+        if (movies[i].posterPath) {
+          scoredMatches.push({ i, score: w * 0.55 + fameScores[i] * 1.4 });
+        }
       }
     }
     if (totalWeight > 0) {
       l2Normalize(centroid);
       moodVectors.set(preset.id, centroid);
     }
+    scoredMatches.sort((a, b) => b.score - a.score);
+    // Prefer distinct flagship posters across moods so every mood card feels visually unique.
+    const chosen = [];
+    for (const cand of scoredMatches) {
+      if (chosen.length >= 10) break;
+      const id = movies[cand.i].id;
+      if (chosen.length < 2 && usedMoodPosters.has(id) && scoredMatches.length > 10) continue;
+      chosen.push(cand.i);
+      if (chosen.length <= 2) usedMoodPosters.add(id);
+    }
+    moodShowcaseIndices.set(preset.id, chosen);
   }
 
   // Precompute provider counts across the catalog.
@@ -318,19 +357,29 @@ export function createVectorStore({
       providers = null, // array of TMDB provider IDs (flatrate/free)
       includeFree = false,
       includeRent = false,
+      region: filterRegion = null,
       maxRuntime = null,
+      minYear = null,
       decades = null, // array of decade strings e.g. ['1990s', '2000s', 'Classic']
       genres = null, // optional genre names
+      excludeGenres = null, // optional banned genres (from anonymous secret dealbreakers)
       watchlistIds = null, // array/Set of TMDB IDs to restrict pool to
       localOwnedIds = null, // optional Set of Plex/Jellyfin IDs
       localMode = 'off', // 'off' | 'restrict' | 'prioritize'
       internationalOnly = false,
     } = filter || {};
 
+    const normRegion = typeof filterRegion === 'string' && filterRegion.length === 2 ? filterRegion.toUpperCase() : null;
+    const useRegionalMap = Boolean(normRegion && normRegion !== region);
+
     const providerFilter = Array.isArray(providers) && providers.length > 0 ? providers.map(Number) : null;
     const decadeFilter = Array.isArray(decades) && decades.length > 0 ? new Set(decades) : null;
     const genreFilter =
       Array.isArray(genres) && genres.length > 0 ? genres.map((g) => g.toLowerCase()) : null;
+    const excludeGenreFilter =
+      Array.isArray(excludeGenres) && excludeGenres.length > 0
+        ? excludeGenres.map((g) => g.toLowerCase())
+        : null;
     const watchlistSet =
       watchlistIds && (watchlistIds.size > 0 || watchlistIds.length > 0)
         ? watchlistIds instanceof Set
@@ -347,23 +396,40 @@ export function createVectorStore({
       if (watchlistSet && !watchlistSet.has(m.id)) continue;
       if (localMode === 'restrict' && localSet && !localSet.has(m.id)) continue;
       if (maxRuntime && Number.isFinite(maxRuntime) && m.runtime && m.runtime > maxRuntime) continue;
+      if (minYear && Number.isFinite(minYear) && m.year && m.year < minYear) continue;
       if (decadeFilter && m.decade && !decadeFilter.has(m.decade)) continue;
       if (internationalOnly && (m.language || 'en') === 'en') continue;
       if (genreFilter && !genreFilter.some((g) => genreSets[i].has(g))) continue;
+      if (excludeGenreFilter && excludeGenreFilter.some((g) => genreSets[i].has(g))) continue;
 
       if (providerFilter || includeFree || includeRent) {
         let playable = false;
-        if (providerFilter) {
-          const pset = providerSets[i];
-          for (let j = 0; j < providerFilter.length; j++) {
-            if (pset.has(providerFilter[j])) {
-              playable = true;
-              break;
+        const regEntry = useRegionalMap ? m.providersByRegion?.[normRegion] : null;
+        if (regEntry) {
+          if (providerFilter) {
+            for (let j = 0; j < providerFilter.length; j++) {
+              const pid = providerFilter[j];
+              if (regEntry.flatrate?.includes(pid) || regEntry.free?.includes(pid)) {
+                playable = true;
+                break;
+              }
             }
           }
+          if (!playable && includeFree && (regEntry.free?.length ?? 0) > 0) playable = true;
+          if (!playable && includeRent && regEntry.hasRent) playable = true;
+        } else {
+          if (providerFilter) {
+            const pset = providerSets[i];
+            for (let j = 0; j < providerFilter.length; j++) {
+              if (pset.has(providerFilter[j])) {
+                playable = true;
+                break;
+              }
+            }
+          }
+          if (!playable && includeFree && freeFlags[i] === 1) playable = true;
+          if (!playable && includeRent && rentFlags[i] === 1) playable = true;
         }
-        if (!playable && includeFree && freeFlags[i] === 1) playable = true;
-        if (!playable && includeRent && rentFlags[i] === 1) playable = true;
         if (!playable && localSet && localSet.has(m.id)) playable = true;
         if (!playable) continue;
       }
@@ -438,6 +504,11 @@ export function createVectorStore({
     return moodVectors.get(moodId) || null;
   }
 
+  function getMoodShowcaseMovies(moodId, limit = 5) {
+    const indices = moodShowcaseIndices.get(moodId) || [];
+    return indices.slice(0, limit).map((idx) => movies[idx]);
+  }
+
   function getSupportedProviders() {
     return KNOWN_PROVIDERS.map((p) => ({
       ...p,
@@ -445,7 +516,31 @@ export function createVectorStore({
     }));
   }
 
-  return {
+  // Fast fuzzy prefix/substring catalog search (<2ms) for "Seed from a film you love".
+  function searchCatalog(rawQuery, limit = 6) {
+    const q = normalizeTitleKey(rawQuery);
+    if (!q || q.length < 2) return [];
+    const scored = [];
+    for (let i = 0; i < count; i++) {
+      const m = movies[i];
+      const normTitle = normalizeTitleKey(m.title);
+      let matchScore = 0;
+      if (normTitle === q) matchScore = 10;
+      else if (normTitle.startsWith(q)) matchScore = 6;
+      else if (normTitle.includes(q)) matchScore = 3;
+      else {
+        const dirMatch = (m.directors || []).some((d) => normalizeTitleKey(d).includes(q));
+        if (dirMatch) matchScore = 2;
+      }
+      if (matchScore > 0) {
+        scored.push({ idx: i, score: matchScore + fameScores[i] * 2 });
+      }
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit).map(({ idx }) => toPublicMovie(movies[idx]));
+  }
+
+  const storeObj = {
     movies,
     vectors,
     dim,
@@ -463,10 +558,16 @@ export function createVectorStore({
     scoreCandidates,
     cosineBetweenIndices: (idxA, idxB) => dotPairFlat(vectors, idxA * dim, idxB * dim, dim),
     resolveTitle,
+    searchCatalog,
     getMoodVector,
+    getMoodShowcaseMovies,
     getSupportedProviders,
     titleToIndices,
+    axes: [],
   };
+
+  storeObj.axes = buildSemanticAxes(storeObj);
+  return storeObj;
 }
 
 async function downloadToFile(url, destFile, fetchImpl = fetch) {

@@ -2,70 +2,67 @@
 
 [![CI](https://github.com/GIlbertoRCP/movie_match/actions/workflows/ci.yml/badge.svg)](https://github.com/GIlbertoRCP/movie_match/actions/workflows/ci.yml)
 
-A solo-first, active-learning movie discovery and fairness-aware multiplayer consensus engine. Calibrate tonight's mood in **5–7 fast pairwise ("This or That") choices** (~30 seconds) and converge on **3 explainable, watchable picks**—solo by default, or with friends over WebSockets using Nash Social Welfare.
+A solo-first, active-learning movie discovery and fairness-aware social cinema engine. Spin the **Curved 3D IMAX Poster Vault**, calibrate tonight's mood in **6 or 10 fast pairwise ("This or That") choices**—or run an **8-film Cinema Showdown elimination bracket**—and converge on **3 explainable, watchable picks** in under 30 seconds, solo or blended with friends using **Nash Social Welfare**.
 
-## Core Product Loops
+## Highlights & Product Experience
 
-- **Solo Mode ($N = 1$, Default Front Door):** Zero-friction entry straight into mood presets, streaming/runtime/decade filters, and a one-click 6-round pairwise calibration. Returns 3 ranked recommendations with a *Why It Won* breakdown (shared tags, pacing/era fit, and the exact pairwise choices that drove each pick) plus instant *Mark Seen*, *Not Tonight (Reroll)*, and *Save to List* actions.
-- **Everyday Utility Layer:**
-  - **Playable-Right-Now Filtering:** Filter candidates by TMDB watch providers (Netflix, Max, Prime Video, Disney+, Hulu, Apple TV+, Peacock, Paramount+, Criterion, MUBI, Free/Ads, Rent/Buy).
-  - **Watchlist Clearing:** Drop in a Letterboxd `watchlist.csv` export or paste any plain-text list of titles to calibrate strictly against your backlog.
-  - **Optional Local Media Connector:** Configure `PLEX_URL` + `PLEX_TOKEN` or `JELLYFIN_URL` + `JELLYFIN_API_KEY` to restrict or boost films on your self-hosted media server.
-- **Optional Multiplayer Consensus Mode ($N > 1$):** Click *Watch with someone* to open a 4-letter WebSocket room. Every participant completes their own 5–7 pairwise choices independently in parallel; once everyone finishes (or the host clicks *Compute now*), the server merges all $N$ preference vectors and reveals the top 3 picks with per-player compatibility bars and a live host toggle between **Balanced (Nash Social Welfare)**, **No Vetoes (Max-Min)**, and **Wildcard (Peak)**.
+- **Curved 3D IMAX Poster Vault (`Vault`):** Full-viewport GPU-accelerated 3D poster cylinder (zero Three.js overhead) with inertia dragging, mood spotlighting, and 1-click poster seeding.
+- **Director's Calibration Desk (`Calibrate`):**
+  - **3D Perspective Format Monolith Stage:** Switch between **Quick Calibration (6 rounds)**, **Deep Dive (10 rounds)**, and **Cinema Showdown (8-film QF → SF → Final bracket)** with an overhead volumetric tungsten spotlight and kinetic schematics.
+  - **Rotating Anamorphic Mood Aperture Wheel:** 8-stop optical color-grade filter turret with mechanical camera iris blades, fanning film previews, and inline **Seed-a-Film** autocomplete.
+  - **Sticky Live Perforated Screening Ticket:** Live watchable pool counter, morphing pre-flight 6-axis `TasteFingerprint` SVG, 35mm Contact Sheet preview, and tear-off Launch CTA.
+  - **Everyday Utility Filters:** Multi-region TMDB streaming providers (`US`, `CA`, `GB`, `AU`, `DE`, `FR`, `ES`, `MX`), runtime/decade bounds, discovery dial, drag-and-drop **Letterboxd `watchlist.csv`** importer, and optional **Plex / Jellyfin** local library connector.
+- **Active-Learning Duels & Explainable Results:**
+  - Live **Contrast Lens** micro-telemetry showing the active axis split, morphing 6-axis **Taste Fingerprint** radar, **Live Vector Steering** (`Darker`/`Lighter`, `Faster`/`Slower`, `Weirder`/`Grounded`, `Older`/`Newer`), **+3 rounds to sharpen**, **Double-Feature** nightcap pairing, and a **1200×675 PNG Screening Ticket** exporter.
+- **Friends & Cinema Blend (`Friends`):**
+  - **Multi-Friend Cinema Blend (`POST /api/friends/blend`):** Fuse 2–6 friends' 384D rolling taste vectors instantly with live fairness toggles (**Balanced / Nash**, **No Vetoes / Max-Min**, **Wildcard**), shared watchlist detection, animated interlocking orbital **Fusion Orb**, and overlaid **Group Taste Constellation** radar.
+  - **Live Rooms, 1-Click Invites & 48h Async Watch Parties:** Real-time Socket.io calibration rooms (plus Live Group Showdown & Big-Screen TV spectator mode `?tv=CODE`), instant online friend invites, and 48-hour async links (`?party=CODE`).
+- **Personal Cinematheque Archive (`Archive`):** Full-page **Saved Queue Poster Shelf**, **Watch Diary** (with `Loved / Liked / Meh` taste-prior toggle), **Perforated Past Programme Tickets**, clickable inline **YouTube Trailer & Streaming Inspector**, and portable JSON export/import.
+- **5-Language i18n, Themes & Hardened Auth:**
+  - Full interface translation in **English, Español, Français, Português, and 日本語** via the tabbed **Settings** modal (alongside **House Lights Down** dark / **Archival Paper** light themes and optional Web Audio 35mm foley).
+  - Hardened **Email / `@handle` + Password** authentication using native `crypto.scrypt` salted hashing, constant-time anti-enumeration login, sliding-window brute-force rate limiting, `tokenVersion` session revocation, security headers, and dual-mode persistence (**PostgreSQL** via `DATABASE_URL` in production, atomic local JSON in dev).
 
 ## Architecture & Algorithm
 
 ```
-TMDB Discover + Details ──▶ buildCatalog.js + embedCatalog.py (all-MiniLM-L6-v2, 384d)
+TMDB Discover + Details ──▶ buildCatalog.js + embedCatalog.py (BAAI/bge-small-en-v1.5, 384d)
                                       │
                        mean-centered + L2-normalized Float32Array
                                       ▼
                      server/data/catalog.meta.json + catalog.vec.bin
-                                      │  (<100ms load into RAM)
+                        (or 2.91 MB compact Int8 + gzip bundle)
+                                      │  (~250ms load into RAM)
                                       ▼
-                        server/engine/vectorStore.js
-                     (filtered dot-product search in ~1.5ms)
+                        server/engine/vectorStore.js + axes.js
+                     (filtered dot-product search in ~0.35ms p95)
                            /                       \
                           ▼                         ▼
-         Solo REST (/api/solo/*)           Multiplayer WS (room:*)
-       Bradley-Terry online update       Independent per-player vectors
-      + Coarse-to-Fine active pairs      + Nash Social Welfare consensus
+         Solo REST (/api/solo/*)        Friends Blend & Multiplayer WS
+      Bradley-Terry + Laplace-BALD      384D Multi-User Taste Fusion
+      + 6-Axis Steering & Brackets      + Nash Social Welfare Consensus
 ```
 
-- **Zero Runtime LLM Cost:** Film documents (title, genres, keywords, decade, runtime bucket, language, director, cast, tagline, overview) are embedded offline with `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions), mean-centered to remove sentence-transformer anisotropy, L2-normalized, and saved as a flat `Float32Array` binary buffer.
-- **Online Preference Learning (`server/engine/preference.js`):** Each session tracks a taste vector $u \in \mathbb{R}^{384}$ updated with regularized Bradley-Terry / logistic steps ($u \leftarrow u + \eta(1 - \sigma(u^\top \Delta))\Delta - \lambda u$) and negative pulls on *Neither*. Rounds 1–3 select recognizable, maximally contrasting orthogonal pairs (Coarse Split); Rounds 4–7 select close-margin high-information pairs (Fine Boundary) to sharpen the final top 3.
-- **Fairness-Aware Group Ranking (`server/engine/consensus.js`):** Per-player scores are z-score sigmoid normalized into $s_i(m) \in (0, 1)$ before aggregation:
-  - **Balanced (Nash Social Welfare):** $\left(\prod_{i=1}^N (s_i(m) + \epsilon)\right)^{1/N}$ — heavily penalizes polarizing picks.
-  - **No Vetoes (Egalitarian):** maximizes $\min_i s_i(m)$.
-  - **Wildcard:** blends peak player enthusiasm with group mean.
+- **Zero Runtime LLM Cost:** 3,772 curated TMDB films embedded offline with `BAAI/bge-small-en-v1.5` (384d), mean-centered, L2-normalized, and scored in RAM via pure-JS dot products.
+- **Online Preference Learning (`server/engine/preference.js`):** Regularized Bradley-Terry / logistic updates with **Laplace-BALD** active pair selection (orthogonal coarse splits early → high-information close-margin boundaries late) and exact `belongs_to_collection` franchise deduplication.
+- **Fairness-Aware Group Ranking (`server/engine/consensus.js`):** Z-score sigmoid normalized per-player utilities combined with **Nash Social Welfare**, **Egalitarian Max-Min**, or **Wildcard** rules.
 
 ## Benchmarks (`npm --prefix server run benchmark`)
 
-Measured on a **2,820-film TMDB catalog** embedded with `sentence-transformers/all-MiniLM-L6-v2` (384d):
+Measured on the **3,772-film TMDB catalog** (`BAAI/bge-small-en-v1.5`, 384d):
 
-- **Catalog startup load:** `68.8 ms` (`4.1 MB` binary vector buffer + `3.0 MB` metadata)
-- **Filtered dot-product scoring (5,000 × 384d):** `p50 1.45 ms` · `p95 1.57 ms` · `p99 1.74 ms`
-- **Solo 6-round Top-10 Hit@3:** `11.3%` Active Learning vs. `7.5%` Random Pairwise baseline (`+50%` relative lift across 2,820 films)
-- **4-player worst-off utility:** `77.0%` Nash Social Welfare vs. `74.1%` Utilitarian Mean vs. `47.5%` Random 40-card Swipe Overlap
-
-## API & WebSocket Contract
-
-### Solo REST API
-- `GET /api/health` — server health & loaded catalog stats
-- `GET /api/providers?region=US` — supported watch providers, decades, mood presets, local media status
-- `POST /api/watchlist/parse` — parses Letterboxd CSV or pasted title list into matched catalog IDs
-- `POST /api/solo/start` — starts calibration session with optional filters/mood/watchlist, returns Round 1 pair
-- `POST /api/solo/vote` — submits `{ sessionId, winnerId, loserId, neither }`, returns next pair or Top 3 picks
-- `POST /api/solo/action` — handles `mark_seen` or `not_tonight` instant reroll
-
-### Multiplayer Socket.io Events
-- `room:create`, `room:join`, `room:resume`, `room:leave`, `room:filters`
-- `room:start`, `room:vote`, `room:compute`, `room:consensusMode`, `room:action`
-- Server broadcasts: `room:state`, `room:consensus`, `session:replaced`
+| Metric | Result |
+|---|---|
+| Catalog cold load into RAM | `251.5 ms` (`133.2 MB` RSS) |
+| Filtered scoring latency (3,772 × 384d) | `p50 0.291 ms` · **`p95 0.353 ms`** · `p99 0.532 ms` |
+| Solo 6-round Top-10 Hit@3 | **`11.3%`** Active Learning vs. `6.3%` Random (**1.79× lift**) |
+| 2-player worst-off player utility | **`92.7%`** Nash Social Welfare vs. `67.2%` 40-card swipe overlap |
+| 4-player worst-off player utility | **`79.3%`** Nash Social Welfare vs. `54.6%` 40-card swipe overlap |
+| Frontend code-split entry bundle | **`153.1 kB`** gzip (`oxlint` 0 warnings / 0 errors) |
+| Automated backend test suite | **12 / 12 files · 46 / 46 tests passing** (`1.06s`) |
 
 ## Run Locally
 
-Requires Node.js 20+ (and optionally `uv` or Python 3.10+ for local `all-MiniLM-L6-v2` embedding generation).
+Requires **Node.js 20+** (and optionally `uv` or Python 3.10+ to rebuild embeddings).
 
 ```bash
 npm install
@@ -78,44 +75,25 @@ Create `server/.env` with your TMDB read access token:
 TMDB_READ_TOKEN=your_tmdb_read_access_token
 ```
 
-Build the dense TMDB catalog (optional — without it the server boots immediately with a bundled 48-film starter catalog):
+Start the backend (`:5001`) and Vite frontend (`:5173`):
 
 ```bash
-npm --prefix server run build-catalog
+# Terminal 1
+cd server && node index.js
+
+# Terminal 2
+npm run dev
 ```
 
-Start the backend and frontend in two terminals:
+## Production Deployment (Render)
 
-```bash
-npm --prefix server run dev    # http://localhost:5001
-npm run dev                    # http://localhost:5173
-```
+`render.yaml` configures both the Node.js backend (`movie-match-backend`) and Vite static frontend (`movie-match-frontend`). Set these environment variables on `movie-match-backend`:
 
-Run tests, lint, and benchmarks:
+- `TMDB_READ_TOKEN` — TMDB API read token (trailers & watch links)
+- `DATABASE_URL` — PostgreSQL URL (Neon / Supabase / Render Postgres) for persistent accounts, friends, and 384D taste vectors
+- `CATALOG_META_URL` & `CATALOG_VEC_URL` — hosted URLs for the 3,772-film catalog bundle (optional; falls back to bundled catalog)
+- `SESSION_SECRET` — auto-generated by `render.yaml`
 
-```bash
-npm test                       # server unit + HTTP/Socket.io integration tests
-npm run lint                   # oxlint
-npm --prefix server run benchmark
-```
-
-## Configuration
-
-| Variable | Where | Purpose |
-|---|---|---|
-| `TMDB_READ_TOKEN` (or `TMDB_API_KEY`) | server | TMDB credentials for building the catalog and proxy endpoints |
-| `CATALOG_META_FILE` / `CATALOG_VEC_FILE` | server | Custom paths for `catalog.meta.json` and `catalog.vec.bin` |
-| `PLEX_URL` & `PLEX_TOKEN` | server | Optional Plex connector to boost or restrict owned library films |
-| `JELLYFIN_URL` & `JELLYFIN_API_KEY` | server | Optional Jellyfin connector to boost or restrict owned library films |
-| `PORT` | server | Defaults to `5001` |
-| `CLIENT_ORIGINS` / `FRONTEND_URL` | server | Allowed origins for CORS and WebSocket upgrades |
-| `VITE_BACKEND_URL` | frontend | Backend origin when deployed on a separate host |
-
-## Deploy
-
-- **Docker:** `docker build -t movie-match .` then `docker run -p 8080:80 -e TMDB_READ_TOKEN=... movie-match`
-- **Render:** Defined in `render.yaml` (Node web service + Vite static site).
-
----
+## Credits
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

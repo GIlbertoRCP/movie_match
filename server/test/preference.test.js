@@ -3,7 +3,9 @@ import { createStarterCatalog } from '../content/starterCatalog.js';
 import { createVectorStore, dotFlat, l2Normalize } from '../engine/vectorStore.js';
 import {
   applyPairwiseUpdate,
+  computeTasteSignal,
   createCalibrationSession,
+  expectedInfoGainBALD,
   recordVote,
   recommendTopK,
   undoLastVote,
@@ -147,6 +149,32 @@ describe('preference engine (active learning)', () => {
     for (let i = 0; i < uBefore.length; i++) {
       expect(session.u[i]).toBeCloseTo(uBefore[i], 5);
     }
+  });
+
+  it('computes positive BALD info gain peaking at margin=0 and produces live taste telemetry', () => {
+    const igClose = expectedInfoGainBALD(0, 1.5);
+    const igFar = expectedInfoGainBALD(3.5, 1.5);
+    const igLowVar = expectedInfoGainBALD(0, 0.2);
+    expect(igClose).toBeGreaterThan(igFar);
+    expect(igClose).toBeGreaterThan(igLowVar);
+
+    const store = createVectorStore(createStarterCatalog());
+    const session = createCalibrationSession(store, {
+      totalRounds: 6,
+      filter: { discovery: 'deep_cuts' },
+      random: mulberry32(11),
+    });
+    const [a, b] = session.currentPair;
+    recordVote(store, session, { winnerId: store.movies[a].id, loserId: store.movies[b].id });
+
+    const signal = computeTasteSignal(store, session);
+    expect(signal.tags.length).toBeGreaterThan(0);
+    expect(signal.convergencePct).toBeGreaterThan(0);
+    expect(signal.voteHistory).toHaveLength(1);
+
+    const recs = recommendTopK(store, session, 3);
+    expect(recs[0].whyItWon.breakdown).toBeDefined();
+    expect(recs[0].whyItWon.breakdown.tone).toBeGreaterThan(0);
   });
 
   it('converges to a synthetic user target neighborhood significantly faster than random pairs', () => {

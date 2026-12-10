@@ -25,6 +25,9 @@ import sys
 import time
 from pathlib import Path
 
+# Avoid sporadic HF Xet CAS reconstruction failures on unauthenticated downloads.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
@@ -83,8 +86,8 @@ def main() -> int:
     parser.add_argument("--out", required=True, help="Output path for catalog.vec.bin")
     parser.add_argument(
         "--model",
-        default="sentence-transformers/all-MiniLM-L6-v2",
-        help="SentenceTransformer model id (default: sentence-transformers/all-MiniLM-L6-v2)",
+        default="BAAI/bge-small-en-v1.5",
+        help="SentenceTransformer model id (default: BAAI/bge-small-en-v1.5)",
     )
     parser.add_argument("--batch-size", type=int, default=64, help="Encoding batch size")
     parser.add_argument(

@@ -10,7 +10,7 @@ import {
   toCatalogEntry,
 } from '../content/catalog.js';
 import { createStarterCatalog } from '../content/starterCatalog.js';
-import { createVectorStore, l2Normalize } from '../engine/vectorStore.js';
+import { createVectorStore, l2Normalize, sharesFranchise } from '../engine/vectorStore.js';
 
 describe('catalog & vectorStore', () => {
   it('builds rich documents and normalizes TMDB details', () => {
@@ -161,5 +161,63 @@ describe('catalog & vectorStore', () => {
 
     expect(scores.length).toBe(count);
     expect(ms).toBeLessThan(25);
+  });
+
+  it('deduplicates franchises by collectionId and filters regional watch providers', () => {
+    expect(
+      sharesFranchise(
+        { title: 'Batman Begins', collectionId: 263 },
+        { title: 'The Dark Knight', collectionId: 263 }
+      )
+    ).toBe(true);
+    expect(
+      sharesFranchise(
+        { title: 'Batman Begins', collectionId: 263 },
+        { title: 'Parasite', collectionId: null }
+      )
+    ).toBe(false);
+
+    const movies = [
+      {
+        id: 1,
+        title: 'UK Netflix Only',
+        year: 2020,
+        decade: '2020s',
+        runtime: 100,
+        genres: ['Drama'],
+        keywords: [],
+        language: 'en',
+        voteAverage: 7.5,
+        voteCount: 500,
+        popularity: 10,
+        posterPath: '/a.jpg',
+        providers: { flatrate: [], free: [], rent: [], buy: [] },
+        providersByRegion: { GB: { flatrate: [8], free: [], hasRent: false } },
+      },
+      {
+        id: 2,
+        title: 'US Max Only',
+        year: 2021,
+        decade: '2020s',
+        runtime: 110,
+        genres: ['Drama'],
+        keywords: [],
+        language: 'en',
+        voteAverage: 7.8,
+        voteCount: 600,
+        popularity: 12,
+        posterPath: '/b.jpg',
+        providers: { flatrate: [1899], free: [], rent: [], buy: [] },
+        providersByRegion: { US: { flatrate: [1899], free: [], hasRent: false } },
+      },
+    ];
+    const vectors = new Float32Array(2 * EMBEDDING_DIM);
+    vectors[0] = 1;
+    vectors[EMBEDDING_DIM + 1] = 1;
+    const store = createVectorStore({ movies, vectors, dim: EMBEDDING_DIM, region: 'US' });
+
+    expect(store.filterIndices({ providers: [8], region: 'GB' })).toEqual([0]);
+    expect(store.filterIndices({ providers: [8], region: 'US' })).toEqual([]);
+    expect(store.filterIndices({ providers: [1899], region: 'US' })).toEqual([1]);
   });
 });

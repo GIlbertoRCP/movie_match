@@ -104,5 +104,102 @@ describe('Solo REST API integration', () => {
 
     expect(rerolled.recommendations).toHaveLength(3);
     expect(rerolled.recommendations.map((r) => r.movie.id)).not.toContain(firstId);
+
+    // "More like this" nearest-neighbor pivot.
+    const similar = await fetch(`${baseUrl}/api/solo/similar`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ movieId: 496243 }),
+    }).then((r) => r.json());
+    expect(similar.seedTitle).toBe('Parasite');
+    expect(similar.recommendations).toHaveLength(3);
+    expect(similar.recommendations.map((r) => r.movie.id)).not.toContain(496243);
+
+    // Live vector steering along semantic axes.
+    const steered = await fetch(`${baseUrl}/api/solo/steer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: start.sessionId, axisId: 'tone', direction: 1 }),
+    }).then((r) => r.json());
+    expect(steered.applied).toMatchObject({ axisId: 'tone', direction: 1, label: 'Darker' });
+    expect(steered.recommendations).toHaveLength(3);
+    expect(steered.tasteSignal.fingerprint).toHaveLength(6);
+
+    // Extend completed session for +3 rounds.
+    const extended = await fetch(`${baseUrl}/api/solo/extend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: start.sessionId, extraRounds: 3 }),
+    }).then((r) => r.json());
+    expect(extended.done).toBe(false);
+    expect(extended.totalRounds).toBe(8);
+    expect(extended.pair).toHaveLength(2);
+  });
+
+  it('supports catalog search, double-feature pairing, and Cinema Showdown bracket', async () => {
+    const search = await fetch(`${baseUrl}/api/catalog/search?q=parasite`).then((r) => r.json());
+    expect(search.results.length).toBeGreaterThan(0);
+    expect(search.results[0].id).toBe(496243);
+
+    const df = await fetch(`${baseUrl}/api/solo/double-feature`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ movieId: 496243 }),
+    }).then((r) => r.json());
+    expect(df.primary.id).toBe(496243);
+    expect(df.companion.id).not.toBe(496243);
+    expect(df.pairingReason).toBeTruthy();
+
+    const bracket = await fetch(`${baseUrl}/api/solo/bracket`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ moodPreset: 'tense' }),
+    }).then((r) => r.json());
+    expect(bracket.films).toHaveLength(8);
+
+    // Seed-a-film calibration excludes the seed film from recommendations.
+    const seeded = await fetch(`${baseUrl}/api/solo/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ totalRounds: 10, seedMovieId: 496243 }),
+    }).then((r) => r.json());
+    expect(seeded.totalRounds).toBe(10);
+    expect(seeded.tasteSignal.fingerprint).toHaveLength(6);
+
+    // 3D Taste Nebula & Curved 3D Poster Vault endpoints
+    const nebula = await fetch(`${baseUrl}/api/catalog/nebula`).then((r) => r.json());
+    expect(nebula.points.length).toBeGreaterThan(20);
+    expect(nebula.clusters.length).toBeGreaterThanOrEqual(5);
+
+    const vault = await fetch(`${baseUrl}/api/catalog/vault`).then((r) => r.json());
+    expect(vault.films.length).toBeGreaterThanOrEqual(24);
+    expect(vault.films[0].moodIds.length).toBeGreaterThan(0);
+
+    // Async 48h Watch Party create -> start -> vote -> live consensus + chemistry
+    const party = await fetch(`${baseUrl}/api/party/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostName: 'Alex', title: 'Friday Sci-Fi', filters: { totalRounds: 5 } }),
+    }).then((r) => r.json());
+    expect(party.code).toBeTruthy();
+
+    let pSess = await fetch(`${baseUrl}/api/party/${party.code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Sam' }),
+    }).then((r) => r.json());
+    expect(pSess.pair).toHaveLength(2);
+
+    while (!pSess.done) {
+      const [a, b] = pSess.pair;
+      pSess = await fetch(`${baseUrl}/api/party/${party.code}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: pSess.sessionId, winnerId: a.id, loserId: b.id }),
+      }).then((r) => r.json());
+    }
+    expect(pSess.party.participants).toHaveLength(1);
+    expect(pSess.party.recommendations).toHaveLength(3);
+    expect(pSess.party.chemistry.playerFingerprints).toHaveLength(1);
   });
 });

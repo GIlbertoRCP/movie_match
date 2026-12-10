@@ -1,55 +1,136 @@
-import React, { useRef, useState } from 'react';
-import { SlidersHorizontal, Upload, X, Check, Loader2, Tv, Clock, ListFilter } from 'lucide-react';
-import { parseWatchlist, SUPPORTED_REGIONS } from '../api/soloApi';
-import { inputClass, secondaryButton, quietButton, mutedText } from './ui';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Upload,
+  X,
+  Check,
+  Loader2,
+  Tv,
+  Clock,
+  ListChecks,
+  Search,
+  Sparkles,
+  Trophy,
+  Compass,
+} from 'lucide-react';
+import { parseWatchlist, searchCatalog, SUPPORTED_REGIONS } from '../api/soloApi';
+import { useLanguage } from '../context/language';
+import MoodSelector from './MoodSelector';
+import MoodApertureWheel from './MoodApertureWheel';
+import { inputClass, secondaryButton, quietButton, tungstenChip, mutedText } from './ui';
 
-const RUNTIME_OPTIONS = [
-  { label: 'Any length', value: null },
-  { label: '≤ 100m', value: 100 },
-  { label: '≤ 120m', value: 120 },
-  { label: '≤ 150m', value: 150 },
+const ROUND_OPTIONS = [5, 6, 7, 10];
+
+const FORMAT_OPTIONS = [
+  { id: 'quick', label: 'Quick', hint: '6 rounds', icon: Sparkles },
+  { id: 'deep', label: 'Deep Dive', hint: '10 rounds', icon: Compass },
+  { id: 'bracket', label: 'Showdown', hint: '8-film bracket', icon: Trophy },
 ];
 
-const ROUND_OPTIONS = [5, 6, 7];
+const SAMPLE_WATCHLIST = [
+  'Parasite (2019)',
+  'Arrival (2016)',
+  'Spirited Away (2001)',
+  'In the Mood for Love (2000)',
+  'The Grand Budapest Hotel (2014)',
+  'Whiplash (2014)',
+  'No Country for Old Men (2007)',
+  'Knives Out (2019)',
+  'Past Lives (2023)',
+  'The Holdovers (2023)',
+  'Zodiac (2007)',
+  'Everything Everywhere All at Once (2022)',
+].join('\n');
 
-function pillClass(active) {
-  return `inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
+// Borderless warm-stone fill that flips cleanly to solid ink when selected.
+function chipClass(active) {
+  return `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
     active
-      ? 'border-stone-900 bg-stone-900 text-stone-50 dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
-      : 'border-stone-300 text-stone-700 hover:bg-stone-200/60 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800/60'
+      ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+      : 'bg-[#EFEAE0]/90 text-stone-700 hover:bg-[#E5DEC9] hover:text-stone-900 dark:bg-[#25221E] dark:text-stone-300 dark:hover:bg-[#312D27] dark:hover:text-stone-100'
   }`;
 }
 
 export default function ContextBar({
-  meta, // { providers, decades, moodPresets, localMedia, catalogCount }
+  meta,
   filters,
   onChangeFilters,
-  watchlistInfo, // { matchedIds, matched, unmatched, total, matchRate } | null
+  watchlistInfo,
   onWatchlistChange,
   poolSize = null,
   region = 'US',
   onChangeRegion = null,
+  format = 'quick',
+  onChangeFormat = null,
+  seedMovie = null,
+  onSelectSeedMovie = null,
+  showcaseFilms = [],
   compact = false,
+  deskMode = false, // Director's Calibration Desk mode: renders MoodApertureWheel + clean Playable Pool card
+  primaryAction = null, // optional right-aligned CTA rendered inside the unified bottom dock
 }) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const { t } = useLanguage();
+  const [openTab, setOpenTab] = useState(null); // null | 'streaming' | 'pace' | 'watchlist'
   const [watchlistText, setWatchlistText] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [seedQuery, setSeedQuery] = useState('');
+  const [seedResults, setSeedResults] = useState([]);
+  const [seedSearching, setSeedSearching] = useState(false);
+  const [seedFocused, setSeedFocused] = useState(false);
   const fileRef = useRef(null);
+
+  // Debounced instant catalog search (<2ms server-side) for "Start from a film you love".
+  useEffect(() => {
+    const q = seedQuery.trim();
+    if (!q || q.length < 2) {
+      setSeedResults([]);
+      setSeedSearching(false);
+      return undefined;
+    }
+    let active = true;
+    setSeedSearching(true);
+    const id = setTimeout(() => {
+      searchCatalog(q, 5)
+        .then((res) => {
+          if (active) setSeedResults(Array.isArray(res.results) ? res.results : []);
+        })
+        .catch(() => {
+          if (active) setSeedResults([]);
+        })
+        .finally(() => {
+          if (active) setSeedSearching(false);
+        });
+    }, 160);
+    return () => {
+      active = false;
+      clearTimeout(id);
+    };
+  }, [seedQuery]);
 
   const providers = meta?.providers ?? [];
   const decades = meta?.decades ?? ['2020s', '2010s', '2000s', '1990s', '1980s', 'Classic'];
   const moodPresets = meta?.moodPresets ?? [];
   const localMedia = meta?.localMedia ?? { enabled: false, provider: null };
 
-  const activeFilterCount =
-    (filters.providers?.length ? 1 : 0) +
+  const streamingCount =
+    (filters.providers?.length || 0) +
     (filters.includeFree ? 1 : 0) +
     (filters.includeRent ? 1 : 0) +
-    (filters.maxRuntime ? 1 : 0) +
-    (filters.decades?.length ? 1 : 0) +
-    (filters.watchlistIds?.length ? 1 : 0) +
     (filters.localMode && filters.localMode !== 'off' ? 1 : 0);
+  const paceCount =
+    (filters.maxRuntime ? 1 : 0) +
+    (filters.decades?.length || 0) +
+    (filters.discovery && filters.discovery !== 'balanced' ? 1 : 0);
+  const watchlistCount = filters.watchlistIds?.length || 0;
+  const hasAnyFilter =
+    streamingCount > 0 ||
+    paceCount > 0 ||
+    watchlistCount > 0 ||
+    Boolean(filters.moodPreset) ||
+    Boolean(seedMovie);
+
+  const toggleTab = (tabId) => setOpenTab((prev) => (prev === tabId ? null : tabId));
 
   const toggleProvider = (id) => {
     const current = filters.providers || [];
@@ -66,7 +147,7 @@ export default function ContextBar({
   const setMood = (moodId) => {
     onChangeFilters({
       ...filters,
-      moodPreset: filters.moodPreset === moodId ? null : moodId,
+      moodPreset: moodId,
     });
   };
 
@@ -110,8 +191,25 @@ export default function ContextBar({
     onChangeFilters({ ...filters, watchlistIds: [] });
   }
 
+  function handleFileDrop(event) {
+    event.preventDefault();
+    setDragOver(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || '');
+      setWatchlistText(content.slice(0, 60_000));
+      handleParseText(content);
+    };
+    reader.readAsText(file);
+  }
+
   function resetAllFilters() {
     clearWatchlist();
+    onSelectSeedMovie?.(null);
+    setSeedQuery('');
+    setSeedResults([]);
     onChangeFilters({
       providers: [],
       includeFree: false,
@@ -121,132 +219,414 @@ export default function ContextBar({
       watchlistIds: [],
       moodPreset: null,
       localMode: 'off',
-      totalRounds: filters.totalRounds || 6,
+      discovery: 'balanced',
+      totalRounds: format === 'deep' ? 10 : 6,
     });
   }
 
-  return (
-    <div className="space-y-4">
-      {/* Quick Mood Presets Strip */}
-      {moodPresets.length > 0 && (
-        <div>
-          <div className="flex items-baseline justify-between mb-2">
-            <span className={`text-xs uppercase tracking-[0.06em] ${mutedText}`}>Tonight&apos;s mood</span>
-            {filters.moodPreset && (
-              <button
-                type="button"
-                onClick={() => onChangeFilters({ ...filters, moodPreset: null })}
-                className={`text-xs underline underline-offset-2 ${mutedText} hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer`}
+  const filterTabs = [
+    { id: 'streaming', label: t('filters.streaming'), icon: Tv, count: streamingCount },
+    { id: 'pace', label: t('filters.pace'), icon: Clock, count: paceCount },
+    { id: 'watchlist', label: t('filters.watchlist'), icon: ListChecks, count: watchlistCount },
+  ];
+
+  const runtimeOptions = [
+    { label: t('filters.anyLength'), value: null },
+    { label: '≤ 100m', value: 100 },
+    { label: '≤ 120m', value: 120 },
+    { label: '≤ 150m', value: 150 },
+  ];
+
+  const discoveryOptions = [
+    { value: 'popular', label: t('filters.popular') },
+    { value: 'balanced', label: t('filters.balanced') },
+    { value: 'deep_cuts', label: t('filters.deepCuts') },
+  ];
+
+  const deskSeedSlot =
+    onSelectSeedMovie && format !== 'bracket' ? (
+      <div className="relative w-full">
+        {seedMovie ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-[#B86426]/60 bg-tungsten-soft px-2.5 py-1 text-xs dark:border-[#E59A4D]/60">
+            <div className="flex items-center gap-2 min-w-0">
+              {seedMovie.posterUrl && (
+                <img
+                  src={seedMovie.posterUrl}
+                  alt=""
+                  className="h-5 w-3.5 shrink-0 rounded-xs object-cover"
+                />
+              )}
+              <span className="truncate font-medium text-stone-900 dark:text-stone-100">
+                {seedMovie.title}
+                {seedMovie.year ? ` (${seedMovie.year})` : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectSeedMovie(null);
+                setSeedQuery('');
+                setSeedResults([]);
+              }}
+              aria-label="Clear seed film"
+              className="shrink-0 rounded-full p-0.5 text-tungsten hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        ) : (
+          <div className="relative">
+            <Search
+              size={13}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-400"
+            />
+            <input
+              type="text"
+              value={seedQuery}
+              onChange={(e) => setSeedQuery(e.target.value)}
+              onFocus={() => setSeedFocused(true)}
+              onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
+              placeholder={t('filters.seedPlaceholder')}
+              aria-label={t('filters.seedPlaceholder')}
+              className="w-full rounded-lg border border-[#D8CFC0] bg-white/80 pl-8 pr-7 py-1.5 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#B86426] dark:border-white/15 dark:bg-white/[0.06] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
+            />
+            {seedSearching && (
+              <Loader2
+                size={12}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-stone-400 motion-reduce:animate-none"
+              />
+            )}
+            {seedFocused && seedResults.length > 0 && (
+              <ul
+                role="listbox"
+                aria-label="Matching films"
+                className="programme-card absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl py-1 shadow-2xl"
               >
-                Clear mood
-              </button>
+                {seedResults.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onSelectSeedMovie(m);
+                        setSeedQuery('');
+                        setSeedResults([]);
+                        setSeedFocused(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[#EFEAE0] dark:hover:bg-[#25221E] cursor-pointer"
+                    >
+                      {m.posterUrl ? (
+                        <img
+                          src={m.posterUrl}
+                          alt=""
+                          className="h-8 w-5.5 shrink-0 rounded-xs object-cover bg-stone-200 dark:bg-stone-800"
+                        />
+                      ) : (
+                        <span className="h-8 w-5.5 shrink-0 rounded-xs bg-stone-200 dark:bg-stone-800" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-stone-900 dark:text-stone-100">
+                          {m.title}
+                        </p>
+                        <p className={`truncate text-[11px] ${mutedText}`}>
+                          {m.year ?? '—'}
+                          {m.directors?.[0] ? ` · ${m.directors[0]}` : ''}
+                        </p>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Mood presets">
-            {moodPresets.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMood(m.id)}
-                title={m.description}
-                className={pillClass(filters.moodPreset === m.id)}
-                aria-pressed={filters.moodPreset === m.id}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+        )}
+      </div>
+    ) : null;
+
+  return (
+    <div className={deskMode ? 'space-y-6' : 'space-y-4'}>
+      {/* Band 1: Bespoke Rotating Anamorphic Mood Aperture Wheel (Desk) or Vignette Grid (Compact) */}
+      {deskMode ? (
+        <MoodApertureWheel
+          moodPresets={moodPresets}
+          selectedMood={filters.moodPreset ?? null}
+          onSelectMood={setMood}
+          showcaseFilms={showcaseFilms}
+          seedSlot={deskSeedSlot}
+          sectionLabel={t('desk.sectionMood')}
+        />
+      ) : (
+        <MoodSelector
+          moodPresets={moodPresets}
+          selectedMood={filters.moodPreset ?? null}
+          onSelectMood={setMood}
+          compact={compact}
+        />
+      )}
+
+      {/* Band 1.5: Discovery Format + Optional "Start from a film you love" Seed Search (standard non-desk mode) */}
+      {!compact && !deskMode && (onChangeFormat || onSelectSeedMovie) && (
+        <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 md:flex-row md:items-center md:justify-between dark:border-[#2A2622]">
+          {onChangeFormat && (
+            <div
+              role="radiogroup"
+              aria-label="Discovery format"
+              className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EFEAE0]/90 p-1 dark:bg-[#141210] border border-[#E5DFD4] dark:border-[#2B2723]"
+            >
+              {FORMAT_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = format === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onChangeFormat(opt.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                      active
+                        ? 'bg-stone-900 text-stone-50 shadow-xs dark:bg-[#E59A4D] dark:text-[#141210]'
+                        : 'text-stone-700 hover:text-stone-950 dark:text-stone-300 dark:hover:text-stone-100'
+                    }`}
+                  >
+                    <Icon size={13} aria-hidden="true" />
+                    <span>{opt.label}</span>
+                    <span className={`hidden sm:inline text-[10px] ${active ? 'opacity-80' : 'opacity-65'}`}>
+                      · {opt.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {onSelectSeedMovie && format !== 'bracket' && (
+            <div className="relative flex-1 md:max-w-xs">
+              {seedMovie ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-tungsten bg-tungsten-soft px-3 py-1.5 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {seedMovie.posterUrl && (
+                      <img
+                        src={seedMovie.posterUrl}
+                        alt=""
+                        className="h-6 w-4 shrink-0 rounded-xs object-cover"
+                      />
+                    )}
+                    <span className="truncate font-medium text-stone-900 dark:text-stone-100">
+                      Seed: {seedMovie.title}
+                      {seedMovie.year ? ` (${seedMovie.year})` : ''}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSeedMovie(null);
+                      setSeedQuery('');
+                      setSeedResults([]);
+                    }}
+                    aria-label="Clear seed film"
+                    className="shrink-0 rounded-full p-0.5 text-tungsten hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <Search
+                    size={14}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-stone-500"
+                  />
+                  <input
+                    type="text"
+                    value={seedQuery}
+                    onChange={(e) => setSeedQuery(e.target.value)}
+                    onFocus={() => setSeedFocused(true)}
+                    onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
+                    placeholder={t('filters.seedPlaceholder')}
+                    aria-label={t('filters.seedPlaceholder')}
+                    className="w-full rounded-xl border border-[#DFD8CA] bg-[#FBF9F5] pl-8 pr-7 py-2 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B86426] dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
+                  />
+                  {seedSearching && (
+                    <Loader2
+                      size={13}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-stone-400 motion-reduce:animate-none"
+                    />
+                  )}
+                  {seedFocused && seedResults.length > 0 && (
+                    <ul
+                      role="listbox"
+                      aria-label="Matching films"
+                      className="programme-card absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl py-1 shadow-xl"
+                    >
+                      {seedResults.map((m) => (
+                        <li key={m.id}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              onSelectSeedMovie(m);
+                              setSeedQuery('');
+                              setSeedResults([]);
+                              setSeedFocused(false);
+                            }}
+                            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[#EFEAE0] dark:hover:bg-[#25221E] cursor-pointer"
+                          >
+                            {m.posterUrl ? (
+                              <img
+                                src={m.posterUrl}
+                                alt=""
+                                className="h-8 w-5.5 shrink-0 rounded-xs object-cover bg-stone-200 dark:bg-stone-800"
+                              />
+                            ) : (
+                              <span className="h-8 w-5.5 shrink-0 rounded-xs bg-stone-200 dark:bg-stone-800" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate font-medium text-stone-900 dark:text-stone-100">
+                                {m.title}
+                              </p>
+                              <p className={`truncate text-[11px] ${mutedText}`}>
+                                {m.year ?? '—'}
+                                {m.directors?.[0] ? ` · ${m.directors[0]}` : ''}
+                              </p>
+                            </div>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {format === 'bracket' && (
+            <span className={tungstenChip}>
+              <Trophy size={11} aria-hidden="true" />
+              8 diverse films · QF → SF → Final
+            </span>
+          )}
         </div>
       )}
 
-      {/* Utility Drawer Trigger + Active Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => setDrawerOpen((o) => !o)}
-          aria-expanded={drawerOpen}
-          className={`${secondaryButton} py-2 px-3.5 text-sm`}
-        >
-          <SlidersHorizontal size={15} aria-hidden="true" />
-          <span>Streaming, runtime &amp; watchlist</span>
-          {activeFilterCount > 0 && (
-            <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-stone-900 px-1.5 text-xs font-serif tabular-nums text-stone-50 dark:bg-stone-100 dark:text-stone-900">
-              {activeFilterCount}
-            </span>
-          )}
-        </button>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {watchlistInfo?.matchedIds?.length > 0 && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-3 py-1 text-xs text-stone-50 dark:bg-stone-100 dark:text-stone-900">
-              <Check size={12} aria-hidden="true" />
-              Watchlist: {watchlistInfo.matchedIds.length} films
-              <button
-                type="button"
-                onClick={clearWatchlist}
-                className="ml-1 opacity-75 hover:opacity-100 cursor-pointer"
-                aria-label="Clear watchlist"
-              >
-                <X size={12} />
-              </button>
-            </span>
-          )}
-          {typeof poolSize === 'number' && (
-            <span className={`text-xs tabular-nums ${mutedText}`}>
-              {poolSize === 0 ? (
-                '0 films match — relax a filter'
-              ) : (
-                <>
-                  <span className="font-serif text-sm text-stone-900 dark:text-stone-100">
-                    {poolSize.toLocaleString()}
-                  </span>{' '}
-                  {poolSize === 1 ? 'film' : 'films'} ready
-                </>
-              )}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Utility Drawer Panel */}
-      {drawerOpen && (
-        <div className="rounded-2xl border border-stone-300 bg-white/60 p-4 sm:p-5 space-y-5 dark:border-stone-700 dark:bg-stone-900/50">
-          <div className="flex items-center justify-between border-b border-stone-200 pb-3 dark:border-stone-800">
-            <h2 className="font-serif text-xl text-stone-900 dark:text-stone-50">
-              Filter tonight&apos;s pool
-            </h2>
-            <div className="flex items-center gap-2">
-              {activeFilterCount > 0 && (
-                <button type="button" onClick={resetAllFilters} className={quietButton}>
-                  Reset all
+      {/* Band 2: Unified Inline Filter Triggers + Pool Count + Primary CTA Dock */}
+      <div
+        className={
+          deskMode
+            ? 'programme-card rounded-2xl p-5 space-y-3'
+            : 'space-y-2.5 border-t border-[#EAE4D9] pt-5 dark:border-[#2A2622]'
+        }
+      >
+        {deskMode && (
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
+            {t('desk.sectionFilters')}
+          </h2>
+        )}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Pool filters">
+            {filterTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isOpen = openTab === tab.id;
+              const hasCount = tab.count > 0;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isOpen}
+                  onClick={() => toggleTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${
+                    isOpen
+                      ? 'border-stone-900 bg-stone-900 text-stone-50 dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
+                      : hasCount
+                        ? 'border-[#B86426]/50 bg-tungsten-soft text-stone-900 dark:border-[#E59A4D]/50 dark:text-stone-100'
+                        : 'border-[#E5DFD4] bg-transparent text-stone-600 hover:border-stone-400 hover:text-stone-900 dark:border-[#2A2622] dark:text-stone-400 dark:hover:border-stone-600 dark:hover:text-stone-100'
+                  }`}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{tab.label}</span>
+                  {hasCount && (
+                    <span
+                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-serif text-[11px] tabular-nums ${
+                        isOpen
+                          ? 'bg-stone-50/20 text-stone-50 dark:bg-stone-900/20 dark:text-stone-900'
+                          : 'bg-[#B86426] text-stone-50 dark:bg-[#E59A4D] dark:text-[#141210]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
                 </button>
-              )}
+              );
+            })}
+
+            {hasAnyFilter && (
               <button
                 type="button"
-                onClick={() => setDrawerOpen(false)}
-                className={quietButton}
-                aria-label="Close filters"
+                onClick={resetAllFilters}
+                className={`${quietButton} text-xs cursor-pointer`}
               >
-                <X size={16} />
+                {t('filters.reset')}
               </button>
-            </div>
+            )}
           </div>
 
-          {/* 1. Playable-Right-Now Streaming Providers */}
-          <section className="space-y-2.5" aria-labelledby="providers-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="providers-heading" className="flex items-center gap-1.5 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <Tv size={15} aria-hidden="true" />
-                Where you watch
-              </h3>
-              <div className="flex items-center gap-2">
+          {!deskMode && (
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+              {typeof poolSize === 'number' && (
+                <span className={`text-xs tabular-nums ${mutedText}`}>
+                  {poolSize === 0 ? (
+                    '0 films match'
+                  ) : (
+                    <>
+                      <span className="font-serif text-base text-stone-900 dark:text-stone-100">
+                        {poolSize.toLocaleString()}
+                      </span>{' '}
+                      {poolSize === 1 ? 'film' : 'films'}
+                    </>
+                  )}
+                </span>
+              )}
+              {primaryAction}
+            </div>
+          )}
+        </div>
+
+        {/* Expandable Inline Drawer Panel (opens cleanly inside the Playable Pool card) */}
+        {openTab && (
+        <div className="rounded-xl bg-[#F6F2EA]/90 p-4 space-y-3.5 dark:bg-[#13110F]/90">
+          <div className="flex items-center justify-between">
+            <span className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
+              {openTab === 'streaming'
+                ? t('filters.playableNow')
+                : openTab === 'pace'
+                  ? t('filters.runtimeEraDepth')
+                  : t('filters.clearBacklog')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setOpenTab(null)}
+              className={`${quietButton} py-1 px-2 text-xs cursor-pointer`}
+              aria-label="Close filter panel"
+            >
+              {t('filters.done')} <X size={13} aria-hidden="true" />
+            </button>
+          </div>
+
+          {openTab === 'streaming' && (
+            <section className="space-y-3" aria-label="Streaming providers">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className={`text-xs ${mutedText}`}>
+                  {t('filters.streamingHint')}
+                </p>
                 {onChangeRegion && (
                   <label className="inline-flex items-center gap-1.5 text-xs">
                     <span className="sr-only">Streaming region</span>
                     <select
                       value={region}
                       onChange={(e) => onChangeRegion(e.target.value)}
-                      className="rounded-lg border border-stone-300 bg-white/80 px-2 py-1 text-xs text-stone-800 dark:border-stone-700 dark:bg-stone-900/80 dark:text-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
+                      className="rounded-lg bg-white px-2.5 py-1 text-xs text-stone-800 border border-[#E5DFD4] dark:bg-[#1A1816] dark:border-[#2B2723] dark:text-stone-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500"
                     >
                       {SUPPORTED_REGIONS.map((r) => (
                         <option key={r.code} value={r.code}>
@@ -256,63 +636,124 @@ export default function ContextBar({
                     </select>
                   </label>
                 )}
-                <span className={`hidden sm:inline text-xs ${mutedText}`}>
-                  Leave blank for all
-                </span>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {providers.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => toggleProvider(p.id)}
-                  className={pillClass(filters.providers?.includes(p.id))}
-                  aria-pressed={Boolean(filters.providers?.includes(p.id))}
-                >
-                  <span>{p.name}</span>
-                  {p.count > 0 && (
-                    <span className="font-serif text-xs tabular-nums opacity-65">{p.count}</span>
-                  )}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => onChangeFilters({ ...filters, includeFree: !filters.includeFree })}
-                className={pillClass(Boolean(filters.includeFree))}
-                aria-pressed={Boolean(filters.includeFree)}
-              >
-                Free / Ads
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeFilters({ ...filters, includeRent: !filters.includeRent })}
-                className={pillClass(Boolean(filters.includeRent))}
-                aria-pressed={Boolean(filters.includeRent)}
-              >
-                Rent / Buy
-              </button>
-            </div>
 
-            {localMedia.enabled && (
-              <div className="pt-2 flex items-center justify-between gap-3">
-                <span className="text-sm text-stone-700 dark:text-stone-300">
-                  Local {localMedia.provider === 'plex' ? 'Plex' : 'Jellyfin'} library
-                </span>
-                <div className="flex rounded-xl border border-stone-300 p-1 dark:border-stone-700">
-                  {[
-                    { value: 'off', label: 'Off' },
-                    { value: 'prioritize', label: 'Boost' },
-                    { value: 'restrict', label: 'Only owned' },
-                  ].map((opt) => (
+              <div className="flex flex-wrap gap-1.5">
+                {providers.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleProvider(p.id)}
+                    className={chipClass(filters.providers?.includes(p.id))}
+                    aria-pressed={Boolean(filters.providers?.includes(p.id))}
+                  >
+                    <span>{p.name}</span>
+                    {p.count > 0 && (
+                      <span className="font-serif text-xs tabular-nums opacity-65">{p.count}</span>
+                    )}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onChangeFilters({ ...filters, includeFree: !filters.includeFree })}
+                  className={chipClass(Boolean(filters.includeFree))}
+                  aria-pressed={Boolean(filters.includeFree)}
+                >
+                  {t('filters.freeAds')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeFilters({ ...filters, includeRent: !filters.includeRent })}
+                  className={chipClass(Boolean(filters.includeRent))}
+                  aria-pressed={Boolean(filters.includeRent)}
+                >
+                  {t('filters.rentBuy')}
+                </button>
+              </div>
+
+              {localMedia.enabled && (
+                <div className="pt-2.5 flex items-center justify-between gap-3 border-t border-[#E5DFD4] dark:border-[#2B2723]">
+                  <span className="text-sm text-stone-700 dark:text-stone-300">
+                    {t('filters.localLibrary', { provider: localMedia.provider === 'plex' ? 'Plex' : 'Jellyfin' })}
+                  </span>
+                  <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
+                    {[
+                      { value: 'off', label: t('filters.off') },
+                      { value: 'prioritize', label: t('filters.boost') },
+                      { value: 'restrict', label: t('filters.onlyOwned') },
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => onChangeFilters({ ...filters, localMode: opt.value })}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                          (filters.localMode || 'off') === opt.value
+                            ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+                            : 'text-stone-700 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {openTab === 'pace' && (
+            <section className="space-y-4" aria-label="Runtime, era, and rounds">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <span className={`block text-xs font-medium ${mutedText}`}>{t('filters.runtimeCap')}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {runtimeOptions.map((opt) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        onClick={() => onChangeFilters({ ...filters, maxRuntime: opt.value })}
+                        className={chipClass((filters.maxRuntime ?? null) === opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <span className={`block text-xs font-medium ${mutedText}`}>{t('filters.decades')}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {decades.map((dec) => (
+                      <button
+                        key={dec}
+                        type="button"
+                        onClick={() => toggleDecade(dec)}
+                        className={chipClass(filters.decades?.includes(dec))}
+                      >
+                        {dec}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DFD4] pt-3 dark:border-[#2B2723]">
+                <div>
+                  <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
+                    {t('filters.discoveryDial')}
+                  </span>
+                  <p className={`text-xs ${mutedText}`}>{t('filters.discoveryHint')}</p>
+                </div>
+                <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
+                  {discoveryOptions.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => onChangeFilters({ ...filters, localMode: opt.value })}
-                      className={`rounded-lg px-2.5 py-1 text-xs transition-colors cursor-pointer ${
-                        (filters.localMode || 'off') === opt.value
+                      onClick={() => onChangeFilters({ ...filters, discovery: opt.value })}
+                      className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                        (filters.discovery || 'balanced') === opt.value
                           ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                          : 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60'
+                          : 'text-stone-700 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
                       }`}
                     >
                       {opt.label}
@@ -320,143 +761,137 @@ export default function ContextBar({
                   ))}
                 </div>
               </div>
-            )}
-          </section>
 
-          {/* 2. Runtime & Era */}
-          <section className="grid gap-4 sm:grid-cols-2" aria-label="Runtime and era">
-            <div className="space-y-2">
-              <span className="flex items-center gap-1.5 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <Clock size={15} aria-hidden="true" />
-                Runtime cap
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {RUNTIME_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    onClick={() => onChangeFilters({ ...filters, maxRuntime: opt.value })}
-                    className={pillClass((filters.maxRuntime ?? null) === opt.value)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className="flex items-center gap-1.5 text-sm font-medium text-stone-800 dark:text-stone-200">
-                <ListFilter size={15} aria-hidden="true" />
-                Era
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {decades.map((dec) => (
-                  <button
-                    key={dec}
-                    type="button"
-                    onClick={() => toggleDecade(dec)}
-                    className={pillClass(filters.decades?.includes(dec))}
-                  >
-                    {dec}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* 3. Watchlist Clearing (Letterboxd CSV or Paste) */}
-          <section className="space-y-2.5 border-t border-stone-200 pt-4 dark:border-stone-800" aria-labelledby="watchlist-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="watchlist-heading" className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                Clear your watchlist (Letterboxd CSV or paste titles)
-              </h3>
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className={`${secondaryButton} py-1.5 px-3 text-xs`}
-              >
-                <Upload size={14} aria-hidden="true" />
-                Upload CSV
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv,.txt,text/csv,text/plain"
-                onChange={handleFileUpload}
-                className="sr-only"
-              />
-            </div>
-
-            <textarea
-              rows={compact ? 2 : 3}
-              value={watchlistText}
-              onChange={(e) => setWatchlistText(e.target.value)}
-              placeholder={'Paste titles (one per line) or upload Letterboxd watchlist.csv…\ne.g. Parasite (2019)\nIn the Mood for Love'}
-              className={`${inputClass} text-sm resize-y`}
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className={`text-xs ${mutedText}`}>
-                {watchlistInfo ? (
-                  <span>
-                    Matched{' '}
-                    <strong className="font-medium text-stone-900 dark:text-stone-100">
-                      {watchlistInfo.matchedIds.length} of {watchlistInfo.total}
-                    </strong>{' '}
-                    ({Math.round(watchlistInfo.matchRate * 100)}%) — calibration locked to your list.
+              <div className="flex items-center justify-between border-t border-[#E5DFD4] pt-3 dark:border-[#2B2723]">
+                <div>
+                  <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
+                    {t('filters.roundsLabel')}
                   </span>
-                ) : parseError ? (
-                  <span>{parseError}</span>
-                ) : (
-                  <span>Calibrate strictly against films you already plan to watch.</span>
-                )}
+                  <p className={`text-xs ${mutedText}`}>{t('filters.roundsHint')}</p>
+                </div>
+                <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
+                  {ROUND_OPTIONS.map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => onChangeFilters({ ...filters, totalRounds: n })}
+                      className={`rounded-lg px-3.5 py-1 text-sm font-serif tabular-nums transition-colors cursor-pointer ${
+                        (filters.totalRounds || 6) === n
+                          ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
+                          : 'text-stone-700 hover:text-stone-900 dark:text-stone-300 dark:hover:text-stone-100'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                {watchlistInfo && (
-                  <button type="button" onClick={clearWatchlist} className={quietButton}>
-                    Clear list
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={!watchlistText.trim() || parsing}
-                  onClick={() => handleParseText(watchlistText)}
-                  className={`${secondaryButton} py-1.5 px-3 text-xs`}
-                >
-                  {parsing && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />}
-                  {parsing ? 'Matching…' : 'Apply list'}
-                </button>
-              </div>
-            </div>
-          </section>
+            </section>
+          )}
 
-          {/* 4. Calibration Rounds (5-7) */}
-          <section className="flex items-center justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
-            <div>
-              <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                Calibration rounds
-              </span>
-              <p className={`text-xs ${mutedText}`}>5–7 fast pairwise choices (~30s)</p>
-            </div>
-            <div className="flex rounded-xl border border-stone-300 p-1 dark:border-stone-700">
-              {ROUND_OPTIONS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => onChangeFilters({ ...filters, totalRounds: n })}
-                  className={`rounded-lg px-3.5 py-1 text-sm font-serif tabular-nums transition-colors cursor-pointer ${
-                    (filters.totalRounds || 6) === n
-                      ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                      : 'text-stone-700 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-stone-800/60'
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </section>
+          {openTab === 'watchlist' && (
+            <section className="space-y-3" aria-label="Watchlist importer">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className={`text-xs ${mutedText}`}>{t('filters.watchlistHint')}</p>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={parsing}
+                    onClick={() => {
+                      setWatchlistText(SAMPLE_WATCHLIST);
+                      handleParseText(SAMPLE_WATCHLIST);
+                    }}
+                    className={`${quietButton} text-xs cursor-pointer`}
+                  >
+                    {t('filters.trySample')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileRef.current?.click()}
+                    className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                  >
+                    <Upload size={14} aria-hidden="true" />
+                    {t('filters.uploadCsv')}
+                  </button>
+                </div>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".csv,.txt,text/csv,text/plain"
+                  onChange={handleFileUpload}
+                  className="sr-only"
+                />
+              </div>
+
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={handleFileDrop}
+                className={`rounded-xl transition-colors ${
+                  dragOver ? 'ring-2 ring-[#B86426] dark:ring-[#E59A4D] bg-tungsten-soft' : ''
+                }`}
+              >
+                <textarea
+                  rows={compact ? 2 : 3}
+                  value={watchlistText}
+                  onChange={(e) => setWatchlistText(e.target.value)}
+                  placeholder={t('filters.watchlistPlaceholder')}
+                  className={`${inputClass} text-sm resize-y`}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className={`text-xs ${mutedText}`}>
+                  {watchlistInfo ? (
+                    <div className="space-y-0.5">
+                      <p className="inline-flex items-center gap-1.5">
+                        <Check size={13} className="text-stone-900 dark:text-stone-100" aria-hidden="true" />
+                        Matched{' '}
+                        <strong className="font-medium text-stone-900 dark:text-stone-100">
+                          {watchlistInfo.matchedIds.length} of {watchlistInfo.total}
+                        </strong>{' '}
+                        ({Math.round(watchlistInfo.matchRate * 100)}%) — calibration locked to your list.
+                      </p>
+                      {watchlistInfo.unmatched?.length > 0 && (
+                        <p className="opacity-80">
+                          Not in catalog: {watchlistInfo.unmatched.slice(0, 4).join(', ')}
+                          {watchlistInfo.unmatched.length > 4
+                            ? ` +${watchlistInfo.unmatched.length - 4} more`
+                            : ''}
+                        </p>
+                      )}
+                    </div>
+                  ) : parseError ? (
+                    <span>{parseError}</span>
+                  ) : (
+                    <span>{t('filters.watchlistEmptyHint')}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {watchlistInfo && (
+                    <button type="button" onClick={clearWatchlist} className={`${quietButton} text-xs cursor-pointer`}>
+                      {t('filters.clearList')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!watchlistText.trim() || parsing}
+                    onClick={() => handleParseText(watchlistText)}
+                    className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                  >
+                    {parsing && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />}
+                    {parsing ? t('filters.matching') : t('filters.applyList')}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
         </div>
       )}
+      </div>
     </div>
   );
 }

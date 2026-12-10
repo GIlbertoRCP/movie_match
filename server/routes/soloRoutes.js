@@ -10,14 +10,20 @@ import express from 'express';
 import crypto from 'crypto';
 import {
   applyPairwiseUpdate,
+  computeTasteSignal,
   createCalibrationSession,
   DEFAULT_TOTAL_ROUNDS,
+  extendCalibrationSession,
+  findSimilarMovies,
   getPublicPair,
   recommendTopK,
   recordVote,
+  selectBracketFilms,
   undoLastVote,
 } from '../engine/preference.js';
-import { MOOD_PRESETS } from '../engine/vectorStore.js';
+import { applyAxisSteer, findDoubleFeature } from '../engine/axes.js';
+import { buildNebulaProjection } from '../engine/nebula.js';
+import { MOOD_PRESETS, dotFlat, sharesFranchise, toPublicMovie } from '../engine/vectorStore.js';
 import { resolveWatchlist } from '../engine/watchlist.js';
 
 const SESSION_TTL_MS = 30 * 60 * 1_000;
@@ -71,12 +77,149 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
     });
   });
 
+  // Instant fuzzy catalog search (<2ms) for "Start from a film you love".
+  router.get('/catalog/search', (req, res) => {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const limit = Math.min(10, Math.max(1, Number(req.query.limit) || 6));
+    res.json({ results: store.searchCatalog(q, limit) });
+  });
+
+  // 3D PCA Taste Nebula projection of the full BGE-small catalog (cached after first compute).
+  let cachedNebula = null;
+  router.get('/catalog/nebula', (req, res) => {
+    if (!cachedNebula) {
+      cachedNebula = buildNebulaProjection(store);
+    }
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(cachedNebula);
+  });
+
+  // Curated 32-film flagship lineup for the Curved 3D IMAX Poster Vault.
+  // Balanced evenly across all 7 moods with franchise deduplication and multi-mood tags.
+  let cachedVault = null;
+  router.get('/catalog/vault', (req, res) => {
+    if (!cachedVault) {
+      const target = 32;
+      const picked = [];
+      const pickedIds = new Set();
+      const moodPools = MOOD_PRESETS.map((preset) => ({
+        preset,
+        vec: store.getMoodVector(preset.id),
+        candidates: store.getMoodShowcaseMovies(preset.id, 10),
+      }));
+
+      // Round-robin pick across all 7 moods so the cylinder has rich visual rhythm
+      let round = 0;
+      while (picked.length < target && round < 10) {
+        let addedAny = false;
+        for (const mp of moodPools) {
+          if (picked.length >= target) break;
+          const cand = mp.candidates[round];
+          if (!cand || !cand.posterPath || pickedIds.has(cand.id)) continue;
+          if (picked.some((p) => sharesFranchise(p.movie, cand))) continue;
+          pickedIds.add(cand.id);
+          picked.push({ movie: cand, primaryMood: mp.preset.id });
+          addedAny = true;
+        }
+        if (!addedAny && round > 5) break;
+        round++;
+      }
+
+      // Fill any remaining slots with highest-fame distinct flagship films
+      if (picked.length < target) {
+        const ordered = store.movies
+          .map((m, idx) => ({ m, score: store.fameScores[idx] }))
+          .filter(({ m }) => m.posterPath && !pickedIds.has(m.id))
+          .sort((a, b) => b.score - a.score);
+        for (const { m } of ordered) {
+          if (picked.length >= target) break;
+          if (picked.some((p) => sharesFranchise(p.movie, m))) continue;
+          pickedIds.add(m.id);
+          picked.push({ movie: m, primaryMood: 'prestige' });
+        }
+      }
+
+      const films = picked.map(({ movie, primaryMood }) => {
+        const idx = store.getIndexById(movie.id);
+        const moodIds = new Set([primaryMood]);
+        if (idx >= 0) {
+          const scoredMoods = moodPools
+            .filter((mp) => mp.vec)
+            .map((mp) => {
+              let sim = dotFlat(store.vectors, idx * store.dim, mp.vec, store.dim);
+              if (mp.preset.id === 'international' && movie.language && movie.language !== 'en') {
+                sim += 0.16;
+              }
+              return { id: mp.preset.id, sim };
+            })
+            .sort((a, b) => b.sim - a.sim);
+          for (const sm of scoredMoods.slice(0, 2)) {
+            if (sm.sim > 0.12) moodIds.add(sm.id);
+          }
+          if (movie.language && movie.language !== 'en') moodIds.add('international');
+        }
+        return {
+          ...toPublicMovie(movie),
+          primaryMood,
+          moodIds: [...moodIds],
+        };
+      });
+
+      cachedVault = {
+        count: films.length,
+        catalogCount: store.count,
+        films,
+      };
+    }
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(cachedVault);
+  });
+
+  // Curated poster showcase for the HomeScreen cinema triptych (optionally tailored to a mood).
+  router.get('/catalog/showcase', (req, res) => {
+    const limit = Math.min(12, Math.max(3, Number(req.query.limit) || 9));
+    const mood = typeof req.query.mood === 'string' && req.query.mood ? req.query.mood : null;
+
+    if (mood) {
+      const moodMovies = store.getMoodShowcaseMovies(mood, limit);
+      if (moodMovies.length >= 3) {
+        return res.json({ mood, films: moodMovies.map((m) => toPublicMovie(m)) });
+      }
+    }
+
+    const seenGenres = new Set();
+    const picks = [];
+
+    const ordered = store.movies
+      .map((m, idx) => ({ m, score: store.fameScores[idx] }))
+      .filter(({ m }) => m.posterPath && (m.voteAverage ?? 0) >= 7.5)
+      .sort((a, b) => b.score - a.score);
+
+    for (const { m } of ordered) {
+      if (picks.length >= limit) break;
+      const primary = m.genres?.[0] || 'Film';
+      if (seenGenres.has(primary) && picks.length < 6) continue;
+      seenGenres.add(primary);
+      picks.push(toPublicMovie(m));
+    }
+    res.json({ mood: null, films: picks });
+  });
+
   router.get('/providers', (req, res) => {
     res.json({
       region: String(req.query.region || store.region || 'US').toUpperCase(),
       providers: store.getSupportedProviders(),
       decades: DECADE_OPTIONS,
-      moodPresets: MOOD_PRESETS.map(({ id, label, description }) => ({ id, label, description })),
+      moodPresets: MOOD_PRESETS.map(({ id, label, shortTag, description }) => ({
+        id,
+        label,
+        shortTag,
+        description,
+        previewPosters: store
+          .getMoodShowcaseMovies(id, 2)
+          .map((m) => toPublicMovie(m).posterUrl)
+          .filter(Boolean),
+      })),
       localMedia: {
         enabled: Boolean(localMedia?.enabled),
         provider: localMedia?.provider ?? null,
@@ -119,12 +262,16 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
       const filter = await enrichFilterWithLocalMedia(rawFilter);
       const moodPreset = typeof body.moodPreset === 'string' && body.moodPreset ? body.moodPreset : null;
+      const seedMovieId = body.seedMovieId != null && Number.isFinite(Number(body.seedMovieId)) ? Number(body.seedMovieId) : null;
+      const likedHistoryIds = Array.isArray(body.likedHistoryIds) ? body.likedHistoryIds : [];
       const totalRounds = Number(body.totalRounds) || DEFAULT_TOTAL_ROUNDS;
       const seenIds = Array.isArray(body.seenIds) ? body.seenIds : [];
 
       const session = createCalibrationSession(store, {
         filter,
         moodPreset,
+        seedMovieId,
+        likedHistoryIds,
         totalRounds,
         seenIds,
       });
@@ -150,6 +297,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
           round: session.round,
           done: true,
           pair: null,
+          tasteSignal: computeTasteSignal(store, session),
           recommendations,
         });
       }
@@ -162,6 +310,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
         calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
         canUndo: false,
         done: false,
+        tasteSignal: computeTasteSignal(store, session),
         pair: getPublicPair(store, session),
       });
     } catch (err) {
@@ -198,6 +347,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
         totalRounds: session.totalRounds,
         poolSize: session.candidateIndices.length,
         pair: null,
+        tasteSignal: computeTasteSignal(store, session),
         recommendations,
       });
     }
@@ -210,6 +360,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
       canUndo: session.votes.length > 0,
       poolSize: session.candidateIndices.length,
+      tasteSignal: computeTasteSignal(store, session),
       pair: getPublicPair(store, session),
     });
   });
@@ -234,6 +385,7 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       calibrationStage: session.round <= session.params.coarseRounds ? 'coarse' : 'fine',
       canUndo: session.votes.length > 0,
       poolSize: session.candidateIndices.length,
+      tasteSignal: computeTasteSignal(store, session),
       pair: getPublicPair(store, session),
     });
   });
@@ -273,6 +425,140 @@ export function createSoloRouter({ store, localMedia = null, clock = () => Date.
       sessionId: body.sessionId,
       recommendations,
     });
+  });
+
+  // Instant "More like this" nearest-neighbor pivot (<2ms in-memory cosine search).
+  router.post('/solo/similar', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const movieId = Number(body.movieId);
+      if (!Number.isFinite(movieId)) {
+        return res.status(400).json({ error: 'bad_request', message: 'Valid movieId required.' });
+      }
+      const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
+      const filter = await enrichFilterWithLocalMedia(rawFilter);
+      const seenSet = new Set(Array.isArray(body.seenIds) ? body.seenIds.map(Number) : []);
+      const recommendations = findSimilarMovies(store, {
+        movieId,
+        filter,
+        excludedIds: seenSet,
+        k: 3,
+      });
+      if (!recommendations) {
+        return res.status(404).json({ error: 'movie_not_found', message: 'Film not found in catalog.' });
+      }
+      const seed = store.getMovieById(movieId);
+      return res.json({
+        seedTitle: seed?.title ?? null,
+        recommendations,
+      });
+    } catch (err) {
+      res.status(400).json({ error: 'bad_request', message: err.message });
+    }
+  });
+
+  // Interactive post-results vector steering along any of the 6 semantic pole axes.
+  router.post('/solo/steer', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const entry = typeof body.sessionId === 'string' ? sessions.get(body.sessionId) : null;
+    if (!entry) {
+      return res.status(404).json({ error: 'session_not_found', message: 'Calibration session expired.' });
+    }
+    entry.lastActiveAt = clock();
+    const { session } = entry;
+    const applied = applyAxisSteer(session.u, store.axes, {
+      axisId: body.axisId,
+      direction: Number(body.direction) >= 0 ? 1 : -1,
+    });
+    if (!applied) {
+      return res.status(400).json({ error: 'bad_request', message: 'Unknown steering axis.' });
+    }
+    session.steerHistory.push(applied);
+    const recommendations = recommendTopK(store, session, 3);
+    return res.json({
+      sessionId: body.sessionId,
+      applied,
+      steerHistory: session.steerHistory,
+      tasteSignal: computeTasteSignal(store, session),
+      recommendations,
+    });
+  });
+
+  // Extends a completed solo calibration into 3 more Laplace-BALD rounds.
+  router.post('/solo/extend', (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const entry = typeof body.sessionId === 'string' ? sessions.get(body.sessionId) : null;
+    if (!entry) {
+      return res.status(404).json({ error: 'session_not_found', message: 'Calibration session expired.' });
+    }
+    entry.lastActiveAt = clock();
+    const { session } = entry;
+    extendCalibrationSession(store, session, Number(body.extraRounds) || 3);
+    if (session.done) {
+      return res.json({
+        sessionId: body.sessionId,
+        done: true,
+        round: session.round,
+        totalRounds: session.totalRounds,
+        poolSize: session.candidateIndices.length,
+        tasteSignal: computeTasteSignal(store, session),
+        recommendations: recommendTopK(store, session, 3),
+      });
+    }
+    return res.json({
+      sessionId: body.sessionId,
+      done: false,
+      round: session.round,
+      totalRounds: session.totalRounds,
+      calibrationStage: 'fine',
+      canUndo: session.votes.length > 0,
+      poolSize: session.candidateIndices.length,
+      tasteSignal: computeTasteSignal(store, session),
+      pair: getPublicPair(store, session),
+    });
+  });
+
+  // Complementary Double-Feature pairing for a selected film.
+  router.post('/solo/double-feature', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const movieId = Number(body.movieId);
+      if (!Number.isFinite(movieId)) {
+        return res.status(400).json({ error: 'bad_request', message: 'Valid movieId required.' });
+      }
+      const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
+      const filter = await enrichFilterWithLocalMedia(rawFilter);
+      const seenSet = new Set(Array.isArray(body.seenIds) ? body.seenIds.map(Number) : []);
+      const pairing = findDoubleFeature(store, { movieId, filter, excludedIds: seenSet });
+      if (!pairing) {
+        return res.status(404).json({ error: 'not_found', message: 'Could not find a companion film.' });
+      }
+      return res.json(pairing);
+    } catch (err) {
+      res.status(400).json({ error: 'bad_request', message: err.message });
+    }
+  });
+
+  // Cinema Showdown: selects 8 diverse films for an animated elimination tournament.
+  router.post('/solo/bracket', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const rawFilter = body.filters && typeof body.filters === 'object' ? body.filters : {};
+      const filter = await enrichFilterWithLocalMedia(rawFilter);
+      const moodPreset = typeof body.moodPreset === 'string' && body.moodPreset ? body.moodPreset : null;
+      const seenIds = Array.isArray(body.seenIds) ? body.seenIds : [];
+      const result = selectBracketFilms(store, { filter, moodPreset, seenIds, size: 8 });
+      if (result.films.length < 4) {
+        return res.status(422).json({
+          error: 'empty_pool',
+          message: 'Need at least 4 matching films to run a Cinema Showdown bracket.',
+          poolSize: result.poolSize,
+        });
+      }
+      return res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: 'bad_request', message: err.message });
+    }
   });
 
   router.close = () => {

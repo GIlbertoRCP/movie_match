@@ -1,8 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import { ThemeContext } from './theme';
 
 const STORAGE_KEY = 'theme';
-
-const ThemeContext = createContext();
 
 function getInitialTheme() {
   try {
@@ -11,7 +10,7 @@ function getInitialTheme() {
   } catch {
     // Storage can be unavailable (private mode, blocked site data).
   }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'dark';
 }
 
 export const ThemeProvider = ({ children }) => {
@@ -33,12 +32,4 @@ export const ThemeProvider = ({ children }) => {
       {children}
     </ThemeContext.Provider>
   );
-};
-
-export const useTheme = () => {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return context;
 };

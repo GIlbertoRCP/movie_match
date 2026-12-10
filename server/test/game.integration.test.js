@@ -176,5 +176,57 @@ describe('Multiplayer consensus room integration (Socket.io)', () => {
     expect(computeAck.ok).toBe(true);
     const result = await earlyConsensus;
     expect(result.recommendations).toHaveLength(3);
+    expect(result.chemistry.playerFingerprints).toHaveLength(2);
+
+    // Host toggles Spotlight weighting and guest spends Golden Veto.
+    const spotPromise = waitForEvent(guest2, 'room:consensus', (c) => c.spotlightPlayerId === created.playerId);
+    const spotAck = await host.emitWithAck('room:spotlight', { playerId: created.playerId });
+    expect(spotAck.ok).toBe(true);
+    await spotPromise;
+
+    const vetoTarget = result.recommendations[0].movie.id;
+    const vetoPromise = waitForEvent(
+      host,
+      'room:consensus',
+      (c) => !c.recommendations.some((r) => r.movie.id === vetoTarget)
+    );
+    const vetoAck = await guest2.emitWithAck('room:finalistVote', { vetoId: vetoTarget });
+    expect(vetoAck.ok).toBe(true);
+    await vetoPromise;
+  });
+
+  it('supports secret dealbreakers, Big-Screen TV spectator, and live Group Showdown bracket', async () => {
+    const [host, guest, tv] = await Promise.all([connectClient(), connectClient(), connectClient()]);
+    const created = await host.emitWithAck('room:create', { name: 'Alex' });
+    await guest.emitWithAck('room:join', { code: created.code, name: 'Maya' });
+
+    // TV joins as read-only spectator
+    const tvJoined = await tv.emitWithAck('room:spectate', { code: created.code });
+    expect(tvJoined.ok).toBe(true);
+    expect(tvJoined.state.you).toBeNull();
+
+    // Guest sets anonymous secret dealbreaker -> TV receives anonymous pill without exposing who set it
+    const tvDbUpdate = waitForEvent(tv, 'room:state', (s) => s.dealbreakerCount === 1);
+    await guest.emitWithAck('room:dealbreaker', { dealbreaker: { noGenre: 'Horror' } });
+    const tvState = await tvDbUpdate;
+    expect(tvState.anonymousDealbreakers).toContain('No Horror');
+
+    // Host launches Live Group Showdown (8-film synchronized bracket)
+    const sdStart = Promise.all([
+      waitForEvent(host, 'room:state', (s) => s.phase === 'showdown' && s.showdown?.pair),
+      waitForEvent(guest, 'room:state', (s) => s.phase === 'showdown' && s.showdown?.pair),
+    ]);
+    const startAck = await host.emitWithAck('room:start', { roomMode: 'showdown' });
+    expect(startAck.ok).toBe(true);
+    let [hSd] = await sdStart;
+
+    // Both players vote on Match 1 -> advances cleanly to Match 2
+    const match2 = waitForEvent(host, 'room:state', (s) => s.showdown?.matchNumber === 2);
+    const winnerId = hSd.showdown.pair[0].id;
+    await host.emitWithAck('room:bracketVote', { filmId: winnerId });
+    await guest.emitWithAck('room:bracketVote', { filmId: winnerId });
+    const m2State = await match2;
+    expect(m2State.showdown.history).toHaveLength(1);
+    expect(m2State.showdown.history[0].winner.id).toBe(winnerId);
   });
 });

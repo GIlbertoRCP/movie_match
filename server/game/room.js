@@ -27,6 +27,8 @@ export function sanitizeFilters(raw = {}) {
       : null;
   const moodPreset = typeof f.moodPreset === 'string' && f.moodPreset.trim() ? f.moodPreset.trim() : null;
   const localMode = f.localMode === 'restrict' || f.localMode === 'prioritize' ? f.localMode : 'off';
+  const discovery =
+    f.discovery === 'popular' || f.discovery === 'deep_cuts' ? f.discovery : 'balanced';
   const totalRounds = Math.min(
     LIMITS.maxRoundCount,
     Math.max(LIMITS.minRoundCount, Math.floor(Number(f.totalRounds)) || LIMITS.defaultRoundCount)
@@ -41,6 +43,7 @@ export function sanitizeFilters(raw = {}) {
     watchlistIds,
     moodPreset,
     localMode,
+    discovery,
     totalRounds,
   };
 }
@@ -51,13 +54,18 @@ export function createRoom({ code, now, filters = {} }) {
     createdAt: now,
     lastActivityAt: now,
     phase: PHASES.LOBBY,
+    roomMode: 'calibration', // 'calibration' | 'showdown'
     hostId: null,
     players: {},
     playerOrder: [],
     filters: sanitizeFilters(filters),
+    dealbreakers: {}, // playerId -> { noGenre?, maxRuntime?, minYear? } (kept anonymous in public state)
     totalRounds: sanitizeFilters(filters).totalRounds,
     poolSize: 0,
     consensusMode: CONSENSUS_MODES.NASH,
+    spotlightPlayerId: null,
+    finalistVotes: {}, // playerId -> { vetoId?, boostId? }
+    showdown: null, // { films, roundFilms, matchIndex, stageSize, matchNumber, totalMatches, votes, lastReveal, champion }
     excludedMovieIds: [],
     startedAt: null,
     consensusAt: null,
@@ -103,6 +111,94 @@ function everyoneConnectedFinished(state) {
 
 const ok = (state, result) => ({ state, result });
 const fail = (state, error) => ({ state, error });
+
+function advanceShowdownMatch(state, votes, now, tieBreakWinnerId = null) {
+  const sd = state.showdown;
+  const filmA = sd.roundFilms[sd.matchIndex * 2];
+  const filmB = sd.roundFilms[sd.matchIndex * 2 + 1];
+  let countA = 0;
+  let countB = 0;
+  for (const fid of Object.values(votes || {})) {
+    if (fid === filmA.id) countA++;
+    else if (fid === filmB.id) countB++;
+  }
+  let winner = filmA;
+  let loser = filmB;
+  let tied = false;
+  if (countB > countA) {
+    winner = filmB;
+    loser = filmA;
+  } else if (countA === countB) {
+    tied = true;
+    if (tieBreakWinnerId === filmB.id) {
+      winner = filmB;
+      loser = filmA;
+    } else if (tieBreakWinnerId !== filmA.id) {
+      // Deterministic tie-breaker: host vote if present, else higher acclaim
+      const hostVote = votes?.[state.hostId];
+      if (hostVote === filmB.id || (hostVote !== filmA.id && (filmB.voteAverage || 0) > (filmA.voteAverage || 0))) {
+        winner = filmB;
+        loser = filmA;
+      }
+    }
+  }
+
+  const nextRoundWinners = [...(sd.nextRoundWinners || []), winner];
+  const history = [
+    ...(sd.history || []),
+    {
+      stageSize: sd.stageSize,
+      matchNumber: sd.matchNumber,
+      winner,
+      loser,
+      votesA: countA,
+      votesB: countB,
+      tied,
+    },
+  ];
+
+  const isStageComplete = nextRoundWinners.length >= sd.stageSize;
+  if (isStageComplete && nextRoundWinners.length === 1) {
+    return ok(
+      {
+        ...state,
+        lastActivityAt: now,
+        showdown: {
+          ...sd,
+          nextRoundWinners,
+          votes: {},
+          history,
+          champion: winner,
+        },
+      },
+      { advanced: true, champion: winner }
+    );
+  }
+
+  const nextShowdown = isStageComplete
+    ? {
+        ...sd,
+        roundFilms: nextRoundWinners,
+        nextRoundWinners: [],
+        matchIndex: 0,
+        stageSize: Math.floor(nextRoundWinners.length / 2),
+        matchNumber: sd.matchNumber + 1,
+        votes: {},
+        history,
+        champion: null,
+      }
+    : {
+        ...sd,
+        nextRoundWinners,
+        matchIndex: sd.matchIndex + 1,
+        matchNumber: sd.matchNumber + 1,
+        votes: {},
+        history,
+        champion: null,
+      };
+
+  return ok({ ...state, lastActivityAt: now, showdown: nextShowdown }, { advanced: true, champion: null });
+}
 
 // --- Reducer -----------------------------------------------------------------
 
@@ -158,9 +254,16 @@ export function reduce(state, event) {
       if (!state.players[event.playerId]) return fail(state, ERRORS.UNKNOWN_PLAYER);
       const players = { ...state.players };
       delete players[event.playerId];
+      const dealbreakers = { ...state.dealbreakers };
+      delete dealbreakers[event.playerId];
+      const finalistVotes = { ...state.finalistVotes };
+      delete finalistVotes[event.playerId];
       let next = {
         ...state,
         players,
+        dealbreakers,
+        finalistVotes,
+        spotlightPlayerId: state.spotlightPlayerId === event.playerId ? null : state.spotlightPlayerId,
         playerOrder: state.playerOrder.filter((id) => id !== event.playerId),
       };
       next = { ...next, hostId: electHost(next) };
@@ -168,6 +271,31 @@ export function reduce(state, event) {
         next = { ...next, phase: PHASES.CONSENSUS, consensusAt: now };
       }
       return ok(touch(next));
+    }
+
+    case 'set_dealbreaker': {
+      if (!state.players[event.playerId]) return fail(state, ERRORS.UNKNOWN_PLAYER);
+      if (state.phase !== PHASES.LOBBY && state.phase !== PHASES.CONSENSUS) {
+        return fail(state, ERRORS.WRONG_PHASE);
+      }
+      const raw = event.dealbreaker && typeof event.dealbreaker === 'object' ? event.dealbreaker : null;
+      const dealbreakers = { ...state.dealbreakers };
+      if (!raw || (!raw.noGenre && !raw.maxRuntime && !raw.minYear)) {
+        delete dealbreakers[event.playerId];
+      } else {
+        dealbreakers[event.playerId] = {
+          noGenre: typeof raw.noGenre === 'string' && raw.noGenre.trim() ? raw.noGenre.trim() : null,
+          maxRuntime:
+            raw.maxRuntime && Number.isFinite(Number(raw.maxRuntime))
+              ? Math.max(75, Math.min(240, Math.floor(Number(raw.maxRuntime))))
+              : null,
+          minYear:
+            raw.minYear && Number.isFinite(Number(raw.minYear))
+              ? Math.max(1950, Math.min(2025, Math.floor(Number(raw.minYear))))
+              : null,
+        };
+      }
+      return ok(touch({ ...state, dealbreakers }));
     }
 
     case 'set_filters': {
@@ -196,7 +324,7 @@ export function reduce(state, event) {
 
     case 'start': {
       if (event.playerId !== state.hostId) return fail(state, ERRORS.NOT_HOST);
-      if (state.phase !== PHASES.LOBBY && state.phase !== PHASES.CONSENSUS) {
+      if (state.phase !== PHASES.LOBBY && state.phase !== PHASES.CONSENSUS && state.phase !== PHASES.SHOWDOWN) {
         return fail(state, ERRORS.WRONG_PHASE);
       }
       if (!Number.isFinite(event.poolSize) || event.poolSize < 2) {
@@ -213,12 +341,105 @@ export function reduce(state, event) {
         touch({
           ...state,
           phase: PHASES.CALIBRATING,
+          roomMode: 'calibration',
           players,
           totalRounds,
           poolSize: event.poolSize,
+          spotlightPlayerId: null,
+          finalistVotes: {},
+          showdown: null,
           excludedMovieIds: [],
           startedAt: now,
           consensusAt: null,
+        })
+      );
+    }
+
+    case 'start_showdown': {
+      if (event.playerId !== state.hostId) return fail(state, ERRORS.NOT_HOST);
+      if (!Array.isArray(event.films) || event.films.length < 4) {
+        return fail(state, ERRORS.EMPTY_POOL);
+      }
+      const films = event.films.slice(0, event.films.length >= 8 ? 8 : 4);
+      return ok(
+        touch({
+          ...state,
+          phase: PHASES.SHOWDOWN,
+          roomMode: 'showdown',
+          poolSize: event.poolSize || films.length,
+          showdown: {
+            films,
+            roundFilms: films,
+            nextRoundWinners: [],
+            matchIndex: 0,
+            stageSize: Math.floor(films.length / 2),
+            matchNumber: 1,
+            totalMatches: films.length - 1,
+            votes: {},
+            history: [],
+            champion: null,
+          },
+          startedAt: now,
+          consensusAt: null,
+        })
+      );
+    }
+
+    case 'bracket_vote': {
+      if (state.phase !== PHASES.SHOWDOWN || !state.showdown || state.showdown.champion) {
+        return fail(state, ERRORS.WRONG_PHASE);
+      }
+      if (!state.players[event.playerId]) return fail(state, ERRORS.UNKNOWN_PLAYER);
+      const sd = state.showdown;
+      const filmA = sd.roundFilms[sd.matchIndex * 2];
+      const filmB = sd.roundFilms[sd.matchIndex * 2 + 1];
+      const fid = Number(event.filmId);
+      if (!filmA || !filmB || (fid !== filmA.id && fid !== filmB.id)) {
+        return fail(state, ERRORS.BAD_REQUEST);
+      }
+      const votes = { ...sd.votes, [event.playerId]: fid };
+      const connected = connectedIds(state);
+      const allVoted = connected.length > 0 && connected.every((id) => votes[id] != null);
+
+      if (!allVoted) {
+        return ok(touch({ ...state, showdown: { ...sd, votes } }), { advanced: false });
+      }
+      return advanceShowdownMatch(state, votes, now, event.tieBreakWinnerId);
+    }
+
+    case 'bracket_advance': {
+      if (event.playerId !== state.hostId) return fail(state, ERRORS.NOT_HOST);
+      if (state.phase !== PHASES.SHOWDOWN || !state.showdown || state.showdown.champion) {
+        return fail(state, ERRORS.WRONG_PHASE);
+      }
+      return advanceShowdownMatch(state, state.showdown.votes, now, event.tieBreakWinnerId);
+    }
+
+    case 'set_spotlight': {
+      if (event.playerId !== state.hostId) return fail(state, ERRORS.NOT_HOST);
+      if (state.phase !== PHASES.CONSENSUS) return fail(state, ERRORS.WRONG_PHASE);
+      const targetId = event.targetPlayerId && state.players[event.targetPlayerId] ? event.targetPlayerId : null;
+      const nextSpotlight = state.spotlightPlayerId === targetId ? null : targetId;
+      return ok(touch({ ...state, spotlightPlayerId: nextSpotlight }));
+    }
+
+    case 'set_finalist_vote': {
+      if (state.phase !== PHASES.CONSENSUS) return fail(state, ERRORS.WRONG_PHASE);
+      if (!state.players[event.playerId]) return fail(state, ERRORS.UNKNOWN_PLAYER);
+      const prev = state.finalistVotes[event.playerId] || {};
+      const nextEntry = { ...prev };
+      if ('vetoId' in event) {
+        const vid = event.vetoId != null ? Number(event.vetoId) : null;
+        nextEntry.vetoId = Number.isInteger(vid) && vid > 0 ? vid : null;
+      }
+      if ('boostId' in event) {
+        const bid = event.boostId != null ? Number(event.boostId) : null;
+        nextEntry.boostId = Number.isInteger(bid) && bid > 0 ? bid : null;
+      }
+      return ok(
+        touch({
+          ...state,
+          finalistVotes: { ...state.finalistVotes, [event.playerId]: nextEntry },
         })
       );
     }
@@ -292,13 +513,52 @@ export function reduce(state, event) {
 }
 
 export function toPublicState(state, viewerId, { now, calibration = null, consensus = null } = {}) {
+  const dealbreakerEntries = Object.values(state.dealbreakers || {});
+  const anonymousDealbreakers = [];
+  const bannedGenres = [...new Set(dealbreakerEntries.map((d) => d.noGenre).filter(Boolean))];
+  for (const g of bannedGenres) anonymousDealbreakers.push(`No ${g}`);
+  const tightestRuntime = dealbreakerEntries
+    .map((d) => d.maxRuntime)
+    .filter((n) => Number.isFinite(n))
+    .reduce((acc, n) => (acc == null ? n : Math.min(acc, n)), null);
+  if (tightestRuntime) anonymousDealbreakers.push(`≤ ${tightestRuntime}m`);
+  const newestMinYear = dealbreakerEntries
+    .map((d) => d.minYear)
+    .filter((n) => Number.isFinite(n))
+    .reduce((acc, n) => (acc == null ? n : Math.max(acc, n)), null);
+  if (newestMinYear) anonymousDealbreakers.push(`${newestMinYear}+`);
+
+  let publicShowdown = null;
+  if (state.phase === PHASES.SHOWDOWN && state.showdown) {
+    const sd = state.showdown;
+    const filmA = sd.champion ? null : sd.roundFilms[sd.matchIndex * 2] || null;
+    const filmB = sd.champion ? null : sd.roundFilms[sd.matchIndex * 2 + 1] || null;
+    publicShowdown = {
+      stageSize: sd.stageSize,
+      matchIndex: sd.matchIndex,
+      matchNumber: sd.matchNumber,
+      totalMatches: sd.totalMatches,
+      pair: filmA && filmB ? [filmA, filmB] : null,
+      votedPlayerIds: Object.keys(sd.votes || {}),
+      myVote: viewerId ? sd.votes?.[viewerId] ?? null : null,
+      history: sd.history || [],
+      champion: sd.champion || null,
+    };
+  }
+
   return {
     code: state.code,
     phase: state.phase,
+    roomMode: state.roomMode || 'calibration',
     hostId: state.hostId,
     you: viewerId,
     serverNow: now,
     filters: state.filters,
+    dealbreakerCount: dealbreakerEntries.length,
+    anonymousDealbreakers,
+    myDealbreaker: viewerId ? state.dealbreakers?.[viewerId] ?? null : null,
+    spotlightPlayerId: state.spotlightPlayerId || null,
+    myFinalistVote: viewerId ? state.finalistVotes?.[viewerId] ?? null : null,
     totalRounds: state.totalRounds,
     poolSize: state.poolSize,
     consensusMode: state.consensusMode,
@@ -314,6 +574,7 @@ export function toPublicState(state, viewerId, { now, calibration = null, consen
       };
     }),
     calibration: state.phase === PHASES.CALIBRATING ? calibration : null,
+    showdown: publicShowdown,
     consensus: state.phase === PHASES.CONSENSUS ? consensus : null,
   };
 }
