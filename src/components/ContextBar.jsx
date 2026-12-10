@@ -247,7 +247,7 @@ export default function ContextBar({
     onSelectSeedMovie && format !== 'bracket' ? (
       <div className="relative w-full">
         {seedMovie ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-[#E59A4D]/60 bg-[#E59A4D]/12 px-2.5 py-1 text-xs">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-[#B86426]/60 bg-tungsten-soft px-2.5 py-1 text-xs dark:border-[#E59A4D]/60">
             <div className="flex items-center gap-2 min-w-0">
               {seedMovie.posterUrl && (
                 <img
@@ -256,7 +256,7 @@ export default function ContextBar({
                   className="h-5 w-3.5 shrink-0 rounded-xs object-cover"
                 />
               )}
-              <span className="truncate font-medium text-stone-100">
+              <span className="truncate font-medium text-stone-900 dark:text-stone-100">
                 {seedMovie.title}
                 {seedMovie.year ? ` (${seedMovie.year})` : ''}
               </span>
@@ -269,7 +269,7 @@ export default function ContextBar({
                 setSeedResults([]);
               }}
               aria-label="Clear seed film"
-              className="shrink-0 rounded-full p-0.5 text-[#E59A4D] hover:bg-white/10 cursor-pointer"
+              className="shrink-0 rounded-full p-0.5 text-tungsten hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
             >
               <X size={12} />
             </button>
@@ -279,7 +279,7 @@ export default function ContextBar({
             <Search
               size={13}
               aria-hidden="true"
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500 dark:text-stone-400"
             />
             <input
               type="text"
@@ -289,7 +289,7 @@ export default function ContextBar({
               onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
               placeholder={t('filters.seedPlaceholder')}
               aria-label={t('filters.seedPlaceholder')}
-              className="w-full rounded-lg border border-white/15 bg-white/[0.06] pl-8 pr-7 py-1.5 text-xs text-stone-100 placeholder:text-stone-400 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D]"
+              className="w-full rounded-lg border border-[#D8CFC0] bg-white/80 pl-8 pr-7 py-1.5 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#B86426] dark:border-white/15 dark:bg-white/[0.06] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
             />
             {seedSearching && (
               <Loader2

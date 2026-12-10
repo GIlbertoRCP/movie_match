@@ -206,7 +206,7 @@ export default function PosterVault3D({
       {/* 3D Curved Cylinder Stage */}
       <div
         ref={stageRef}
-        className="absolute left-1/2 top-1/2 will-change-transform transition-opacity duration-500"
+        className="absolute left-1/2 top-1/2 will-change-transform transition-opacity duration-150"
         style={{
           transformStyle: 'preserve-3d',
           opacity: diving ? 0 : 1,
@@ -294,10 +294,18 @@ export default function PosterVault3D({
         })}
       </div>
 
-      {/* Left & Right Projection-Room Obsidian Vignette so posters emerge from darkness */}
+      {/* Left & Right Theme-Adaptive Edge Vignette so posters emerge smoothly from the room */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10"
+        className="pointer-events-none absolute inset-0 z-10 dark:hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse 68% 66% at 50% 50%, transparent 45%, rgba(246,242,234,0.82) 100%), linear-gradient(90deg, rgba(246,242,234,0.94) 0%, transparent 18%, transparent 82%, rgba(246,242,234,0.94) 100%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 hidden dark:block"
         style={{
           background:
             'radial-gradient(ellipse 68% 66% at 50% 50%, transparent 42%, rgba(11,10,9,0.86) 100%), linear-gradient(90deg, rgba(11,10,9,0.92) 0%, transparent 18%, transparent 82%, rgba(11,10,9,0.92) 100%)',

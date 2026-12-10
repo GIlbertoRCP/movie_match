@@ -50,19 +50,27 @@ export default function CinemaLanding({
   const triggerLaunch = useCallback(
     (action = 'console', opts = {}) => {
       if (diving) return;
-      cinemaAudio.lightsDown();
       const payload = {
         moodPreset: opts.moodPreset !== undefined ? opts.moodPreset : selectedMood,
         seedMovie: opts.seedMovie ?? null,
       };
-      if (reduced) {
+      // Instant tab navigation (Calibrate, Friends, Archive) — zero sluggish delay.
+      const isTabSwitch =
+        action === 'console' ||
+        action === 'friends' ||
+        action === 'multiplayer' ||
+        action === 'archive';
+      if (isTabSwitch || reduced) {
+        cinemaAudio.shutterClick(820);
         onEnterApp(action, payload);
         return;
       }
+      // Snappy 95ms shutter blink when launching directly into a calibration or bracket.
+      cinemaAudio.lightsDown();
       setDiving(true);
       setTimeout(() => {
         onEnterApp(action, payload);
-      }, 340);
+      }, 95);
     },
     [diving, selectedMood, reduced, onEnterApp]
   );
@@ -78,7 +86,7 @@ export default function CinemaLanding({
   }, [selectedFilm]);
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#0B0A09] text-stone-100 flex flex-col">
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#F6F2EA] text-stone-900 dark:bg-[#0B0A09] dark:text-stone-100 flex flex-col transition-colors">
       {/* Ultra-subtle Ambient Cinema Backdrop Wash matching hovered/clicked poster */}
       <AnimatePresence>
         {ambientFilm && !reduced && (
@@ -87,14 +95,14 @@ export default function CinemaLanding({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.45 }}
+            transition={{ duration: 0.35 }}
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
           >
             <img
               src={ambientFilm.backdropUrl || ambientFilm.posterUrl}
               alt=""
-              className="h-full w-full scale-110 object-cover blur-3xl opacity-[0.18]"
+              className="h-full w-full scale-110 object-cover blur-3xl opacity-[0.09] dark:opacity-[0.18]"
             />
           </motion.div>
         )}
@@ -106,7 +114,7 @@ export default function CinemaLanding({
         className="pointer-events-none fixed inset-0 z-0"
         style={{
           background:
-            'radial-gradient(ellipse 65% 40% at 50% -8%, rgba(229, 154, 77, 0.14) 0%, transparent 65%)',
+            'radial-gradient(ellipse 65% 40% at 50% -8%, rgba(229, 154, 77, 0.16) 0%, transparent 65%)',
         }}
       />
 
@@ -131,18 +139,18 @@ export default function CinemaLanding({
 
       {/* Top Editorial Whisper Title (cleanly above the 3D poster arc) */}
       <div className="relative z-20 px-4 pt-3 sm:pt-4 text-center pointer-events-none">
-        <h1 className="font-serif text-3xl sm:text-5xl tracking-[-0.02em] text-stone-50">
+        <h1 className="font-serif text-3xl sm:text-5xl tracking-[-0.02em] text-stone-900 dark:text-stone-50">
           {t('vault.headlinePre')}
-          <span className="italic text-[#E59A4D]">{t('vault.headlineAccent')}</span>.
+          <span className="italic text-[#B86426] dark:text-[#E59A4D]">{t('vault.headlineAccent')}</span>.
         </h1>
-        <p className="mt-1 text-xs sm:text-sm text-stone-400">
+        <p className="mt-1 text-xs sm:text-sm text-stone-600 dark:text-stone-400">
           {hoveredFilm ? (
             <span>
-              <span className="font-serif italic text-base text-stone-100">{hoveredFilm.title}</span>
+              <span className="font-serif italic text-base text-stone-900 dark:text-stone-100">{hoveredFilm.title}</span>
               {hoveredFilm.year ? ` · ${hoveredFilm.year}` : ''}
               {hoveredFilm.directors?.[0] ? ` · Dir. ${hoveredFilm.directors[0]}` : ''}
               {' · '}
-              <span className="text-[#E59A4D]">{t('vault.clickToSeed')}</span>
+              <span className="text-[#B86426] dark:text-[#E59A4D]">{t('vault.clickToSeed')}</span>
             </span>
           ) : (
             t('vault.subtitle')
@@ -165,7 +173,7 @@ export default function CinemaLanding({
 
       {/* FLOATING BOTTOM MOOD SPOTLIGHT & LAUNCH DOCK */}
       <footer className="relative z-30 mx-auto w-full max-w-5xl px-4 pb-5 pt-2 sm:px-6">
-        <div className="rounded-3xl border border-stone-800/90 bg-[#141210]/85 p-3 sm:p-4 backdrop-blur-md shadow-2xl space-y-3">
+        <div className="rounded-3xl border border-[#DFD7C8] bg-[#FAF6EE]/90 p-3 sm:p-4 backdrop-blur-md shadow-xl dark:border-stone-800/90 dark:bg-[#141210]/85 dark:shadow-2xl space-y-3">
           {/* Interactive Mood Spotlight Rail */}
           <div
             role="radiogroup"
@@ -188,8 +196,8 @@ export default function CinemaLanding({
                   }}
                   className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
                     active
-                      ? 'bg-[#E59A4D] text-[#141210] shadow-xs'
-                      : 'bg-white/5 text-stone-300 hover:bg-white/12 hover:text-stone-50'
+                      ? 'bg-[#B86426] text-stone-50 shadow-xs dark:bg-[#E59A4D] dark:text-[#141210]'
+                      : 'bg-black/[0.04] text-stone-700 hover:bg-black/[0.09] hover:text-stone-950 dark:bg-white/5 dark:text-stone-300 dark:hover:bg-white/12 dark:hover:text-stone-50'
                   }`}
                 >
                   {m.label}
@@ -199,8 +207,8 @@ export default function CinemaLanding({
           </div>
 
           {/* Direct Launch Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-800/80 pt-3">
-            <p className="hidden md:block text-xs text-stone-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5DFD4] pt-3 dark:border-stone-800/80">
+            <p className="hidden md:block text-xs text-stone-600 dark:text-stone-400">
               {selectedMoodLabel
                 ? t('vault.moodLocked', { mood: selectedMoodLabel })
                 : t('vault.zeroScrolling')}
@@ -210,7 +218,7 @@ export default function CinemaLanding({
               <button
                 type="button"
                 onClick={() => triggerLaunch('console')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700/80 bg-white/5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:bg-white/10 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD8CA] bg-white/70 px-3.5 py-2 text-xs font-medium text-stone-800 hover:bg-white transition-colors cursor-pointer dark:border-stone-700/80 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/10"
               >
                 <SlidersHorizontal size={13} aria-hidden="true" />
                 {t('vault.streamingWatchlist')}
@@ -219,7 +227,7 @@ export default function CinemaLanding({
               <button
                 type="button"
                 onClick={() => triggerLaunch('bracket')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700/80 bg-white/5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD8CA] bg-white/70 px-3.5 py-2 text-xs font-medium text-stone-800 hover:border-[#B86426]/60 hover:text-[#B86426] transition-colors cursor-pointer dark:border-stone-700/80 dark:bg-white/5 dark:text-stone-200 dark:hover:border-[#E59A4D]/60 dark:hover:text-[#E59A4D]"
               >
                 <Trophy size={13} aria-hidden="true" />
                 {t('vault.showdown')}
@@ -259,7 +267,7 @@ export default function CinemaLanding({
               exit={reduced ? undefined : { opacity: 0, y: 12, scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="programme-card film-gate relative w-full max-w-lg overflow-hidden rounded-3xl text-stone-100"
+              className="programme-card film-gate relative w-full max-w-lg overflow-hidden rounded-3xl text-stone-900 dark:text-stone-100"
             >
               {selectedFilm.backdropUrl && (
                 <div className="relative h-40 w-full overflow-hidden bg-stone-900">
@@ -268,7 +276,7 @@ export default function CinemaLanding({
                     alt=""
                     className="h-full w-full object-cover opacity-90"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#1A1816] via-[#1A1816]/45 to-stone-950/35" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#FAF6EE] via-[#FAF6EE]/45 to-stone-950/35 dark:from-[#1A1816] dark:via-[#1A1816]/45 dark:to-stone-950/35" />
                 </div>
               )}
 
@@ -283,7 +291,7 @@ export default function CinemaLanding({
 
               <div className={`p-5 sm:p-6 space-y-4 ${selectedFilm.backdropUrl ? '-mt-16 relative z-10' : ''}`}>
                 <div className="flex gap-4 items-end">
-                  <div className="w-24 sm:w-28 shrink-0 aspect-[2/3] overflow-hidden rounded-xl bg-stone-800 poster-lift ring-4 ring-[#1A1816]">
+                  <div className="w-24 sm:w-28 shrink-0 aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift ring-4 ring-[#FAF6EE] dark:ring-[#1A1816]">
                     {selectedFilm.posterUrl && (
                       <img
                         src={selectedFilm.posterUrl}
@@ -293,13 +301,13 @@ export default function CinemaLanding({
                     )}
                   </div>
                   <div className="min-w-0 flex-1 pb-0.5">
-                    <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#E59A4D]">
+                    <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-tungsten">
                       {t('vault.selectedBadge')}
                     </p>
-                    <h2 id="vault-seed-title" className="mt-0.5 font-serif text-2xl sm:text-3xl leading-tight text-stone-50">
+                    <h2 id="vault-seed-title" className="mt-0.5 font-serif text-2xl sm:text-3xl leading-tight text-stone-900 dark:text-stone-50">
                       {selectedFilm.title}
                     </h2>
-                    <p className="mt-1 text-xs text-stone-400 tabular-nums">
+                    <p className="mt-1 text-xs text-stone-600 dark:text-stone-400 tabular-nums">
                       {selectedFilm.year ?? '—'}
                       {selectedFilm.runtime ? ` · ${selectedFilm.runtime}m` : ''}
                       {selectedFilm.voteAverage ? ` · ★ ${selectedFilm.voteAverage.toFixed(1)}` : ''}
@@ -309,7 +317,7 @@ export default function CinemaLanding({
                 </div>
 
                 {(selectedFilm.toneHook || selectedFilm.overview) && (
-                  <p className="text-sm leading-relaxed text-stone-300 line-clamp-3">
+                  <p className="text-sm leading-relaxed text-stone-700 dark:text-stone-300 line-clamp-3">
                     {selectedFilm.overview || selectedFilm.toneHook}
                   </p>
                 )}
@@ -334,7 +342,7 @@ export default function CinemaLanding({
                   <button
                     type="button"
                     onClick={() => triggerLaunch('console', { seedMovie: selectedFilm })}
-                    className="rounded-xl border border-stone-700 bg-white/5 px-3.5 py-2.5 text-xs font-medium text-stone-200 hover:bg-white/10 transition-colors cursor-pointer"
+                    className="rounded-xl border border-[#DFD8CA] bg-white/70 px-3.5 py-2.5 text-xs font-medium text-stone-800 hover:bg-white transition-colors cursor-pointer dark:border-stone-700 dark:bg-white/5 dark:text-stone-200 dark:hover:bg-white/10"
                   >
                     {t('vault.addFiltersFirst')}
                   </button>

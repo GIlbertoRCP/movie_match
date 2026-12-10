@@ -322,8 +322,8 @@ function FormatMonolith({
       style={{ transformStyle: 'preserve-3d' }}
       className={`group relative flex min-h-[228px] flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E59A4D] ${
         active
-          ? 'border-[#E59A4D]/80 bg-[#171411] text-stone-50 shadow-[0_20px_50px_-14px_rgba(229,154,77,0.34)]'
-          : 'border-white/10 bg-[#13110F]/95 text-stone-200 hover:border-white/25'
+          ? 'border-[#B86426]/80 bg-[#FAF6EE] text-stone-900 shadow-[0_18px_42px_-16px_rgba(184,100,38,0.34)] dark:border-[#E59A4D]/80 dark:bg-[#171411] dark:text-stone-50 dark:shadow-[0_20px_50px_-14px_rgba(229,154,77,0.34)]'
+          : 'border-[#E2DACB] bg-[#F5EFE4]/90 text-stone-800 hover:border-stone-400 dark:border-white/10 dark:bg-[#13110F]/95 dark:text-stone-200 dark:hover:border-white/25'
       }`}
     >
       {/* Ambient ghosted cinema backdrop inside the monolith */}
@@ -333,7 +333,11 @@ function FormatMonolith({
           alt=""
           aria-hidden="true"
           className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
-            active ? 'opacity-[0.22]' : hovered ? 'opacity-[0.14]' : 'opacity-[0.08]'
+            active
+              ? 'opacity-[0.14] dark:opacity-[0.22]'
+              : hovered
+                ? 'opacity-[0.10] dark:opacity-[0.14]'
+                : 'opacity-[0.06] dark:opacity-[0.08]'
           }`}
         />
       )}
@@ -341,7 +345,7 @@ function FormatMonolith({
       {/* Rich cinema vignette scrim */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0E0D0B]/70 via-[#141210]/78 to-[#0E0D0B]/95"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#FAF6EE]/78 via-[#F6F0E4]/84 to-[#EFE8DA]/95 dark:from-[#0E0D0B]/70 dark:via-[#141210]/78 dark:to-[#0E0D0B]/95"
       />
 
       {/* Pointer-following optical tungsten sheen */}
@@ -372,36 +376,40 @@ function FormatMonolith({
       <div className="relative z-10 flex items-center justify-between gap-2">
         <span
           className={`font-mono text-[10px] uppercase tracking-[0.18em] ${
-            active ? 'text-[#E59A4D]' : 'text-stone-400'
+            active ? 'text-[#B86426] dark:text-[#E59A4D]' : 'text-stone-500 dark:text-stone-400'
           }`}
         >
           {modeTag}
         </span>
         {active ? (
-          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#E59A4D] text-[#11100E] shadow-xs">
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#B86426] text-stone-50 dark:bg-[#E59A4D] dark:text-[#11100E] shadow-xs">
             <Check size={11} strokeWidth={3} aria-hidden="true" />
           </span>
         ) : (
-          <span className="h-2 w-2 rounded-full border border-white/25" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full border border-stone-400/60 dark:border-white/25" aria-hidden="true" />
         )}
       </div>
 
       {/* Center: Living Animated Cinema Schematic */}
-      <div className={`relative z-10 my-2 ${active ? 'text-stone-100' : 'text-stone-400'}`}>
+      <div
+        className={`relative z-10 my-2 ${
+          active ? 'text-stone-900 dark:text-stone-100' : 'text-stone-500 dark:text-stone-400'
+        }`}
+      >
         <Graphic active={active} hovered={hovered} reduced={reduced} />
       </div>
 
       {/* Bottom: Editorial Serif Title + Cadence Readout */}
       <div className="relative z-10 space-y-1">
-        <p className="font-serif text-xl leading-tight text-stone-50">{item.title}</p>
+        <p className="font-serif text-xl leading-tight text-stone-900 dark:text-stone-50">{item.title}</p>
         <p
           className={`font-mono text-[10px] uppercase tracking-[0.14em] ${
-            active ? 'text-[#E59A4D]' : 'text-stone-400'
+            active ? 'text-[#B86426] dark:text-[#E59A4D]' : 'text-stone-500 dark:text-stone-400'
           }`}
         >
           {item.meta}
         </p>
-        <p className="text-[11px] leading-snug text-stone-300/90">{item.desc}</p>
+        <p className="text-[11px] leading-snug text-stone-600 dark:text-stone-300/90">{item.desc}</p>
       </div>
     </motion.button>
   );
@@ -437,7 +445,7 @@ export default function FormatStage3D({
   return (
     <section
       aria-labelledby="format-stage-heading"
-      className="relative overflow-hidden rounded-3xl bg-[#0D0C0A] text-stone-100 ring-1 ring-white/10 shadow-2xl"
+      className="relative overflow-hidden rounded-3xl bg-[#EFE9DD] text-stone-900 ring-1 ring-[#DDD4C4] shadow-lg dark:bg-[#0D0C0A] dark:text-stone-100 dark:ring-white/10 dark:shadow-2xl transition-colors"
     >
       {/* Overhead Volumetric Tungsten Spotlight Beam that physically tracks the selected monolith */}
       <motion.div
@@ -454,19 +462,19 @@ export default function FormatStage3D({
       />
 
       {/* Projector Bay Top Rail */}
-      <div className="relative z-10 flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3">
+      <div className="relative z-10 flex items-center justify-between gap-3 border-b border-[#DFD7C8] px-5 py-3 dark:border-white/10">
         <div className="flex items-center gap-2.5">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#E59A4D] shadow-[0_0_8px_#E59A4D]" aria-hidden="true" />
+          <span className="h-1.5 w-1.5 rounded-full bg-[#B86426] dark:bg-[#E59A4D] shadow-[0_0_8px_#E59A4D]" aria-hidden="true" />
           <h2
             id="format-stage-heading"
-            className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E59A4D]"
+            className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B86426] dark:text-[#E59A4D]"
           >
             {sectionLabel}
           </h2>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.14em] text-stone-400">
+          <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.14em] text-stone-500 dark:text-stone-400">
             {t('desk.baySubtitle')}
           </span>
           <div className="inline-flex items-center gap-1">
@@ -474,7 +482,7 @@ export default function FormatStage3D({
               type="button"
               onClick={() => stepFormat(-1)}
               aria-label="Previous format"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/10 text-stone-300 hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#D8CFC0] text-stone-700 hover:border-[#B86426] hover:text-[#B86426] dark:border-white/10 dark:text-stone-300 dark:hover:border-[#E59A4D]/60 dark:hover:text-[#E59A4D] transition-colors cursor-pointer"
             >
               <ChevronLeft size={13} />
             </button>
@@ -482,7 +490,7 @@ export default function FormatStage3D({
               type="button"
               onClick={() => stepFormat(1)}
               aria-label="Next format"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/10 text-stone-300 hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
+              className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#D8CFC0] text-stone-700 hover:border-[#B86426] hover:text-[#B86426] dark:border-white/10 dark:text-stone-300 dark:hover:border-[#E59A4D]/60 dark:hover:text-[#E59A4D] transition-colors cursor-pointer"
             >
               <ChevronRight size={13} />
             </button>
@@ -528,9 +536,9 @@ export default function FormatStage3D({
       </div>
 
       {/* Bottom Mechanical Telemetry Bar */}
-      <div className="relative z-10 flex items-center justify-between gap-2 border-t border-white/8 bg-black/40 px-5 py-2 font-mono text-[10px] tracking-[0.14em] text-stone-400">
+      <div className="relative z-10 flex items-center justify-between gap-2 border-t border-[#DFD7C8] bg-[#E8E0D1]/70 px-5 py-2 font-mono text-[10px] tracking-[0.14em] text-stone-600 dark:border-white/8 dark:bg-black/40 dark:text-stone-400">
         <span className="truncate">{telemetryLine}</span>
-        <span className="shrink-0 text-[#E59A4D]">0{activeIdx + 1} / 0{formats.length}</span>
+        <span className="shrink-0 text-[#B86426] dark:text-[#E59A4D]">0{activeIdx + 1} / 0{formats.length}</span>
       </div>
     </section>
   );

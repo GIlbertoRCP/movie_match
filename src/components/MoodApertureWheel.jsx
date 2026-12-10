@@ -122,7 +122,7 @@ export default function MoodApertureWheel({
   return (
     <section
       aria-labelledby="mood-turret-heading"
-      className="relative overflow-hidden rounded-3xl bg-[#100E0C] text-stone-100 ring-1 ring-white/10 shadow-2xl"
+      className="relative overflow-hidden rounded-3xl bg-[#EFE9DD] text-stone-900 ring-1 ring-[#DDD4C4] shadow-lg dark:bg-[#100E0C] dark:text-stone-100 dark:ring-white/10 dark:shadow-2xl transition-colors"
     >
       {/* Dynamic Color-Grade Ambient Cinema Gel Wash */}
       <motion.div
@@ -131,11 +131,11 @@ export default function MoodApertureWheel({
           background: `radial-gradient(ellipse 68% 62% at 24% 48%, ${activeCard.gel.glow} 0%, transparent 72%)`,
         }}
         transition={{ duration: reduced ? 0 : 0.45 }}
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 opacity-60 dark:opacity-100"
       />
 
       {/* Top Optical Turret Bar + Inline Seed Film Search Slot */}
-      <div className="relative z-20 flex flex-col gap-2.5 border-b border-white/10 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="relative z-20 flex flex-col gap-2.5 border-b border-[#DFD7C8] px-5 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/10">
         <div className="flex items-center gap-2.5">
           <span
             className="h-2 w-2 rounded-full transition-colors duration-300"
@@ -147,7 +147,7 @@ export default function MoodApertureWheel({
           />
           <h2
             id="mood-turret-heading"
-            className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E59A4D]"
+            className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B86426] dark:text-[#E59A4D]"
           >
             {sectionLabel}
           </h2>
@@ -175,7 +175,7 @@ export default function MoodApertureWheel({
           <motion.div
             animate={reduced ? undefined : { rotate: wheelRotation }}
             transition={{ type: 'spring', stiffness: 210, damping: 24 }}
-            className="absolute inset-0 rounded-full border border-white/15 bg-gradient-to-b from-white/[0.05] to-black/30 shadow-inner"
+            className="absolute inset-0 rounded-full border border-[#D4CBB9] bg-gradient-to-b from-white/75 to-[#E5DDD0]/80 shadow-inner dark:border-white/15 dark:from-white/[0.05] dark:to-black/30"
           >
             <svg viewBox="0 0 236 236" className="h-full w-full" aria-hidden="true">
               {Array.from({ length: 48 }).map((_, i) => {
@@ -191,9 +191,9 @@ export default function MoodApertureWheel({
                     x2={118 + Math.cos(a) * r2}
                     y2={118 + Math.sin(a) * r2}
                     stroke="currentColor"
-                    strokeOpacity={major ? 0.55 : 0.18}
+                    strokeOpacity={major ? 0.55 : 0.22}
                     strokeWidth={major ? 1.4 : 0.9}
-                    className="text-stone-300"
+                    className="text-stone-700 dark:text-stone-300"
                   />
                 );
               })}
@@ -220,8 +220,8 @@ export default function MoodApertureWheel({
                   }}
                   className={`absolute z-20 flex h-7 w-7 items-center justify-center rounded-full border font-mono text-[9px] font-semibold transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E59A4D] ${
                     isSelected
-                      ? 'scale-115 bg-stone-950 text-stone-50 shadow-lg'
-                      : 'border-white/15 bg-[#161412]/90 text-stone-400 hover:border-white/40 hover:text-stone-100'
+                      ? 'scale-115 bg-stone-900 text-stone-50 shadow-lg dark:bg-stone-950'
+                      : 'border-[#D4CBB9] bg-[#FAF6EE]/95 text-stone-600 hover:border-stone-500 hover:text-stone-950 dark:border-white/15 dark:bg-[#161412]/90 dark:text-stone-400 dark:hover:border-white/40 dark:hover:text-stone-100'
                   }`}
                 >
                   <span
@@ -303,7 +303,7 @@ export default function MoodApertureWheel({
                 type="button"
                 onClick={() => stepMood(-1)}
                 aria-label="Previous mood"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 text-stone-300 hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#D8CFC0] text-stone-700 hover:border-[#B86426] hover:text-[#B86426] dark:border-white/12 dark:text-stone-300 dark:hover:border-[#E59A4D]/60 dark:hover:text-[#E59A4D] transition-colors cursor-pointer"
               >
                 <ChevronLeft size={14} />
               </button>
@@ -311,7 +311,7 @@ export default function MoodApertureWheel({
                 type="button"
                 onClick={() => stepMood(1)}
                 aria-label="Next mood"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/12 text-stone-300 hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[#D8CFC0] text-stone-700 hover:border-[#B86426] hover:text-[#B86426] dark:border-white/12 dark:text-stone-300 dark:hover:border-[#E59A4D]/60 dark:hover:text-[#E59A4D] transition-colors cursor-pointer"
               >
                 <ChevronRight size={14} />
               </button>
@@ -328,10 +328,10 @@ export default function MoodApertureWheel({
               className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="min-w-0 space-y-1.5">
-                <h3 className="font-serif text-2xl sm:text-3xl leading-tight text-stone-50">
+                <h3 className="font-serif text-2xl sm:text-3xl leading-tight text-stone-900 dark:text-stone-50">
                   {activeCard.label}
                 </h3>
-                <p className="text-xs leading-relaxed text-stone-300 max-w-sm">
+                <p className="text-xs leading-relaxed text-stone-600 dark:text-stone-300 max-w-sm">
                   {activeCard.description}
                 </p>
               </div>
@@ -366,7 +366,7 @@ export default function MoodApertureWheel({
           <div
             role="radiogroup"
             aria-label="Mood presets"
-            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t border-white/10"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2 border-t border-[#DFD7C8] dark:border-white/10"
           >
             {cards.map((card) => {
               const active = card.id === selectedMood;
@@ -379,8 +379,8 @@ export default function MoodApertureWheel({
                   onClick={() => chooseMood(card)}
                   className={`group flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-all cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${
                     active
-                      ? 'border-white/30 bg-white/10 text-stone-50 shadow-xs'
-                      : 'border-white/8 bg-white/[0.02] text-stone-400 hover:border-white/20 hover:bg-white/[0.06] hover:text-stone-100'
+                      ? 'border-stone-900 bg-stone-900 text-stone-50 shadow-xs dark:border-white/30 dark:bg-white/10 dark:text-stone-50'
+                      : 'border-[#DFD7C8] bg-white/60 text-stone-700 hover:border-stone-400 hover:bg-white hover:text-stone-950 dark:border-white/8 dark:bg-white/[0.02] dark:text-stone-400 dark:hover:border-white/20 dark:hover:bg-white/[0.06] dark:hover:text-stone-100'
                   }`}
                 >
                   <span

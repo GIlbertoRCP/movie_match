@@ -68,21 +68,15 @@ export default function TopNav({
     { id: 'archive', label: t('nav.archive'), count: archiveCount > 0 ? archiveCount : null },
   ];
 
-  const headerTone = isVault
-    ? 'border-white/10 bg-[#0B0A09]/70 text-stone-100'
-    : 'border-[#E5DFD4] bg-[#F6F2EA]/80 text-stone-900 dark:border-[#25221E] dark:bg-[#11100E]/80 dark:text-stone-100';
+  const headerTone =
+    'border-[#E5DFD4] bg-[#F6F2EA]/85 text-stone-900 dark:border-white/10 dark:bg-[#0E0D0B]/80 dark:text-stone-100';
 
-  const dividerTone = isVault
-    ? 'bg-white/12'
-    : 'bg-stone-300/80 dark:bg-stone-800';
+  const dividerTone = 'bg-stone-300/80 dark:bg-white/12';
 
-  const mutedTone = isVault
-    ? 'text-stone-400 hover:text-stone-100'
-    : 'text-stone-500 hover:text-stone-950 dark:text-stone-400 dark:hover:text-stone-100';
+  const mutedTone =
+    'text-stone-500 hover:text-stone-950 dark:text-stone-400 dark:hover:text-stone-100';
 
-  const activeTextTone = isVault
-    ? 'text-stone-50'
-    : 'text-stone-950 dark:text-stone-50';
+  const activeTextTone = 'text-stone-950 dark:text-stone-50';
 
   return (
     <header
@@ -96,13 +90,7 @@ export default function TopNav({
             onClick={() => onSelectTab?.('vault')}
             className="group inline-flex items-center gap-2.5 text-left focus:outline-none focus-visible:underline cursor-pointer"
           >
-            <CinemaMonogram
-              className={
-                isVault
-                  ? 'text-stone-200 transition-transform duration-300 group-hover:scale-105'
-                  : 'text-stone-800 dark:text-stone-200 transition-transform duration-300 group-hover:scale-105'
-              }
-            />
+            <CinemaMonogram className="text-stone-800 dark:text-stone-200 transition-transform duration-300 group-hover:scale-105" />
             <span className="font-serif text-[19px] tracking-[-0.015em] leading-none">
               Movie Match
             </span>
@@ -111,11 +99,7 @@ export default function TopNav({
           {catalogCount ? (
             <div className="hidden lg:flex items-center gap-3">
               <span aria-hidden="true" className={`h-3.5 w-px ${dividerTone}`} />
-              <span
-                className={`font-mono text-[10px] uppercase tracking-[0.18em] tabular-nums ${
-                  isVault ? 'text-stone-500' : 'text-stone-500 dark:text-stone-500'
-                }`}
-              >
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] tabular-nums text-stone-500 dark:text-stone-500">
                 {t('nav.filmsCount', { count: catalogCount.toLocaleString() })}
               </span>
             </div>
@@ -169,11 +153,7 @@ export default function TopNav({
               type="button"
               onClick={onOpenCmdK}
               aria-label="Search films and commands"
-              className={`group inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${
-                isVault
-                  ? 'border-white/10 bg-white/[0.04] text-stone-400 hover:border-white/20 hover:text-stone-100'
-                  : 'border-[#DFD8CA] bg-black/[0.03] text-stone-500 hover:border-stone-400 hover:text-stone-900 dark:border-white/10 dark:bg-white/[0.03] dark:text-stone-400 dark:hover:border-white/20 dark:hover:text-stone-100'
-              }`}
+              className="group inline-flex items-center gap-2 rounded-md border border-[#DFD8CA] bg-black/[0.03] px-2.5 py-1 text-xs text-stone-500 hover:border-stone-400 hover:text-stone-900 dark:border-white/10 dark:bg-white/[0.04] dark:text-stone-400 dark:hover:border-white/20 dark:hover:text-stone-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D]"
             >
               <Search size={12} aria-hidden="true" className="opacity-75" />
               <span className="hidden sm:inline text-[11px]">{t('nav.search')}</span>
@@ -205,17 +185,15 @@ export default function TopNav({
             </button>
           )}
 
-          {!isVault && (
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to archival paper light theme' : 'Switch to screening room dark theme'}
-              title={theme === 'dark' ? 'Lights Up (Light)' : 'House Lights Down (Dark)'}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${mutedTone}`}
-            >
-              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to archival paper light theme' : 'Switch to screening room dark theme'}
+            title={theme === 'dark' ? 'Lights Up (Light)' : 'House Lights Down (Dark)'}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${mutedTone}`}
+          >
+            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+          </button>
 
           {onOpenSettings && (
             <button
@@ -241,9 +219,7 @@ export default function TopNav({
             className={`group inline-flex items-center gap-2 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${
               user
                 ? activeTextTone
-                : isVault
-                  ? 'text-stone-200 hover:text-[#E59A4D]'
-                  : 'text-stone-800 hover:text-[#B86426] dark:text-stone-200 dark:hover:text-[#E59A4D]'
+                : 'text-stone-800 hover:text-[#B86426] dark:text-stone-200 dark:hover:text-[#E59A4D]'
             }`}
           >
             {user ? (
@@ -284,9 +260,7 @@ export default function TopNav({
       {/* Mobile Compact Sub-Nav Strip (< md) */}
       <nav
         aria-label="Mobile navigation"
-        className={`flex md:hidden items-center justify-around border-t px-2 h-10 ${
-          isVault ? 'border-white/8' : 'border-[#E5DFD4]/80 dark:border-[#25221E]'
-        }`}
+        className="flex md:hidden items-center justify-around border-t border-[#E5DFD4]/80 dark:border-white/10 px-2 h-10"
       >
         {navItems.map((item) => {
           const active = activeTab === item.id;

@@ -366,9 +366,9 @@ export default function FriendsHub({
               </div>
 
               {!user ? (
-                <div className="rounded-2xl bg-[#100E0C] p-5 text-stone-100 ring-1 ring-white/10 space-y-3">
-                  <h3 className="font-serif text-xl text-stone-50">{t('friends.guestTitle')}</h3>
-                  <p className="text-xs leading-relaxed text-stone-300">{t('friends.guestBody')}</p>
+                <div className="rounded-2xl bg-[#EFE9DD] p-5 text-stone-900 ring-1 ring-[#DDD4C4] dark:bg-[#100E0C] dark:text-stone-100 dark:ring-white/10 space-y-3">
+                  <h3 className="font-serif text-xl text-stone-900 dark:text-stone-50">{t('friends.guestTitle')}</h3>
+                  <p className="text-xs leading-relaxed text-stone-600 dark:text-stone-300">{t('friends.guestBody')}</p>
                   <button
                     type="button"
                     onClick={() => setAuthModalOpen(true)}
@@ -651,7 +651,7 @@ export default function FriendsHub({
 
           {/* RIGHT COLUMN: 02 · CINEMA BLEND STUDIO (Interactive Multi-Friend Taste Blender) */}
           <div className="space-y-6">
-            <section className="relative overflow-hidden rounded-3xl bg-[#100E0C] text-stone-100 ring-1 ring-white/10 shadow-2xl">
+            <section className="relative overflow-hidden rounded-3xl bg-[#EFE9DD] text-stone-900 ring-1 ring-[#DDD4C4] shadow-lg dark:bg-[#100E0C] dark:text-stone-100 dark:ring-white/10 dark:shadow-2xl transition-colors">
               {/* Ambient warm radial projector blend glow */}
               <div
                 aria-hidden="true"
@@ -662,19 +662,19 @@ export default function FriendsHub({
                 }}
               />
 
-              <div className="relative z-10 border-b border-white/10 px-5 py-4">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E59A4D]">
+              <div className="relative z-10 border-b border-[#DFD7C8] px-5 py-4 dark:border-white/10">
+                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#B86426] dark:text-[#E59A4D]">
                   {t('friends.blendTitle')}
                 </p>
-                <p className="mt-1 text-xs text-stone-300">{t('friends.blendSub')}</p>
+                <p className="mt-1 text-xs text-stone-600 dark:text-stone-300">{t('friends.blendSub')}</p>
               </div>
 
               <div className="relative z-10 p-5 sm:p-6 space-y-5">
                 {/* Visual Blend Fusion Stage: You + Selected Friends orbiting a glowing tungsten core */}
-                <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-white/10 bg-black/35 px-4 py-5">
+                <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-[#DFD7C8] bg-white/65 px-4 py-5 dark:border-white/10 dark:bg-black/35">
                   {/* You chip */}
-                  <div className="flex items-center gap-2 rounded-full border border-[#E59A4D]/60 bg-[#E59A4D]/15 px-3 py-1.5 text-xs font-medium text-stone-50">
-                    <span className="grid h-5 w-5 place-items-center rounded-full bg-[#E59A4D] font-serif text-[11px] text-[#11100E]">
+                  <div className="flex items-center gap-2 rounded-full border border-[#B86426]/60 bg-tungsten-soft px-3 py-1.5 text-xs font-medium text-stone-900 dark:border-[#E59A4D]/60 dark:text-stone-50">
+                    <span className="grid h-5 w-5 place-items-center rounded-full bg-[#B86426] font-serif text-[11px] text-stone-50 dark:bg-[#E59A4D] dark:text-[#11100E]">
                       {(user?.name || 'Y').charAt(0).toUpperCase()}
                     </span>
                     <span>{user?.name || 'You'}</span>
@@ -683,7 +683,7 @@ export default function FriendsHub({
                   {selectedFriends.length > 0 ? (
                     selectedFriends.map((f) => (
                       <React.Fragment key={f.id}>
-                        <span className="font-serif italic text-sm text-[#E59A4D]" aria-hidden="true">
+                        <span className="font-serif italic text-sm text-[#B86426] dark:text-[#E59A4D]" aria-hidden="true">
                           +
                         </span>
                         <motion.button
@@ -691,9 +691,9 @@ export default function FriendsHub({
                           initial={reduced ? false : { scale: 0.85, opacity: 0 }}
                           animate={{ scale: 1, opacity: 1 }}
                           onClick={() => toggleFriendInBlend(f.id)}
-                          className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/8 px-3 py-1.5 text-xs font-medium text-stone-100 hover:border-red-400/60 cursor-pointer"
+                          className="inline-flex items-center gap-2 rounded-full border border-[#D8CFC0] bg-white/90 px-3 py-1.5 text-xs font-medium text-stone-900 hover:border-red-500/60 dark:border-white/20 dark:bg-white/8 dark:text-stone-100 dark:hover:border-red-400/60 cursor-pointer"
                         >
-                          <span className="grid h-5 w-5 place-items-center rounded-full bg-stone-800 font-serif text-[11px] text-[#E59A4D]">
+                          <span className="grid h-5 w-5 place-items-center rounded-full bg-stone-900 font-serif text-[11px] text-[#E59A4D] dark:bg-stone-800">
                             {f.name.charAt(0).toUpperCase()}
                           </span>
                           <span>{f.name}</span>
@@ -702,7 +702,7 @@ export default function FriendsHub({
                       </React.Fragment>
                     ))
                   ) : (
-                    <span className="text-xs text-stone-400 italic">
+                    <span className="text-xs text-stone-500 dark:text-stone-400 italic">
                       + {t('friends.blendBtnSelect')}
                     </span>
                   )}
@@ -710,7 +710,7 @@ export default function FriendsHub({
 
                 {/* Optional Blend Mood Gel Selector */}
                 <div className="space-y-2">
-                  <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-stone-400">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-stone-500 dark:text-stone-400">
                     {t('friends.blendMoodLabel')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -724,8 +724,8 @@ export default function FriendsHub({
                           onClick={() => handleChangeBlendMood(mId)}
                           className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
                             active
-                              ? 'border-[#E59A4D] bg-[#E59A4D] text-[#11100E]'
-                              : 'border-white/10 bg-white/[0.03] text-stone-300 hover:border-white/25 hover:text-stone-50'
+                              ? 'border-[#B86426] bg-[#B86426] text-stone-50 dark:border-[#E59A4D] dark:bg-[#E59A4D] dark:text-[#11100E]'
+                              : 'border-[#DFD7C8] bg-white/65 text-stone-700 hover:border-stone-400 hover:text-stone-950 dark:border-white/10 dark:bg-white/[0.03] dark:text-stone-300 dark:hover:border-white/25 dark:hover:text-stone-50'
                           }`}
                         >
                           {label}
@@ -736,16 +736,16 @@ export default function FriendsHub({
                 </div>
 
                 {/* Fairness Consensus Mode Toggle */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-white/10 pt-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-t border-[#DFD7C8] pt-4 dark:border-white/10">
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-stone-400">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-stone-500 dark:text-stone-400">
                       {t('friends.blendModeLabel')}
                     </p>
-                    <p className="mt-0.5 text-xs text-stone-300">
+                    <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-300">
                       {blendModes.find((m) => m.id === blendMode)?.hint}
                     </p>
                   </div>
-                  <div className="inline-flex rounded-xl bg-white/[0.06] p-1 border border-white/10 shrink-0">
+                  <div className="inline-flex rounded-xl bg-white/75 p-1 border border-[#DFD7C8] dark:bg-white/[0.06] dark:border-white/10 shrink-0">
                     {blendModes.map((m) => (
                       <button
                         key={m.id}
@@ -753,8 +753,8 @@ export default function FriendsHub({
                         onClick={() => handleChangeBlendMode(m.id)}
                         className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                           blendMode === m.id
-                            ? 'bg-[#E59A4D] text-[#11100E]'
-                            : 'text-stone-300 hover:text-stone-50'
+                            ? 'bg-[#B86426] text-stone-50 dark:bg-[#E59A4D] dark:text-[#11100E]'
+                            : 'text-stone-700 hover:text-stone-950 dark:text-stone-300 dark:hover:text-stone-50'
                         }`}
                       >
                         {m.label}
