@@ -47,19 +47,19 @@ export function fetchAuthConfig() {
   return authRequest('/auth/config', { token: null });
 }
 
-export function signInWithGoogleApi({ credential, localData }) {
-  return authRequest('/auth/google', {
+export function registerAccountApi({ name, email, password, handle, localData }) {
+  return authRequest('/auth/register', {
     method: 'POST',
     token: null,
-    body: JSON.stringify({ credential, localData }),
+    body: JSON.stringify({ name, email, password, handle, localData }),
   });
 }
 
-export function signInDevApi({ name, email, handle, localData }) {
-  return authRequest('/auth/dev', {
+export function loginAccountApi({ identifier, password, localData }) {
+  return authRequest('/auth/login', {
     method: 'POST',
     token: null,
-    body: JSON.stringify({ name, email, handle, localData }),
+    body: JSON.stringify({ identifier, password, localData }),
   });
 }
 

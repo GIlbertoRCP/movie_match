@@ -184,40 +184,65 @@ function createFileAccountStore({ filePath = DEFAULT_ACCOUNTS_FILE } = {}) {
       return null;
     },
 
-    async upsertGoogleUser({ googleSub, email, name, avatarUrl, preferredHandle = null, localData = null }) {
+    async getUserByEmail(email) {
       await init();
-      const now = new Date().toISOString();
-      let existing = null;
+      const norm = String(email || '').trim().toLowerCase();
+      if (!norm) return null;
       for (const u of users.values()) {
-        if (u.googleSub === googleSub || (email && u.email?.toLowerCase() === email.toLowerCase())) {
-          existing = u;
-          break;
+        if (u.email && u.email.toLowerCase() === norm) return u;
+      }
+      return null;
+    },
+
+    async getUserByIdentifier(identifier) {
+      await init();
+      const raw = String(identifier || '').trim();
+      if (!raw) return null;
+      if (raw.includes('@') && !raw.startsWith('@')) {
+        return this.getUserByEmail(raw);
+      }
+      return this.getUserByHandle(raw);
+    },
+
+    async createPasswordUser({ email, passwordHash, name, preferredHandle = null, localData = null }) {
+      await init();
+      const normEmail = String(email || '').trim().toLowerCase();
+      if (!normEmail) throw new Error('A valid email address is required.');
+      for (const u of users.values()) {
+        if (u.email && u.email.toLowerCase() === normEmail) {
+          const err = new Error('An account with that email already exists.');
+          err.code = 'email_taken';
+          throw err;
         }
       }
 
-      if (existing) {
-        const updated = {
-          ...existing,
-          googleSub: existing.googleSub || googleSub,
-          name: existing.name || name,
-          avatarUrl: avatarUrl || existing.avatarUrl || null,
-          data: localData ? mergeProfileData(existing.data, localData) : existing.data,
-          updatedAt: now,
-        };
-        users.set(updated.id, updated);
-        await persist();
-        return updated;
+      let handle;
+      if (preferredHandle) {
+        const cleaned = sanitizeHandle(preferredHandle);
+        if (cleaned.length < 3) {
+          throw new Error('Handle must be at least 3 letters or numbers.');
+        }
+        for (const u of users.values()) {
+          if (u.handle.toLowerCase() === cleaned) {
+            const err = new Error(`@${cleaned} is already taken.`);
+            err.code = 'handle_taken';
+            throw err;
+          }
+        }
+        handle = cleaned;
+      } else {
+        handle = allocateUniqueHandle(defaultHandleBase(name, normEmail));
       }
 
+      const now = new Date().toISOString();
       const id = crypto.randomUUID();
-      const baseHandle = sanitizeHandle(preferredHandle) || defaultHandleBase(name, email);
       const user = {
         id,
-        googleSub,
-        email: email || null,
-        name: String(name || 'Cinephile').trim().slice(0, 40),
-        handle: allocateUniqueHandle(baseHandle),
-        avatarUrl: avatarUrl || null,
+        email: normEmail,
+        passwordHash,
+        name: String(name || 'Cinephile').trim().slice(0, 40) || 'Cinephile',
+        handle,
+        avatarUrl: null,
         data: mergeProfileData(defaultUserData(), localData),
         createdAt: now,
         updatedAt: now,
@@ -225,6 +250,20 @@ function createFileAccountStore({ filePath = DEFAULT_ACCOUNTS_FILE } = {}) {
       users.set(id, user);
       await persist();
       return user;
+    },
+
+    async mergeLocalDataIntoUser(userId, localData) {
+      await init();
+      const existing = users.get(userId);
+      if (!existing || !localData) return existing || null;
+      const updated = {
+        ...existing,
+        data: mergeProfileData(existing.data, localData),
+        updatedAt: new Date().toISOString(),
+      };
+      users.set(userId, updated);
+      await persist();
+      return updated;
     },
 
     async updateUser(userId, patch = {}) {
@@ -411,8 +450,8 @@ function createPostgresAccountStore({ databaseUrl }) {
     row
       ? {
           id: row.id,
-          googleSub: row.google_sub,
           email: row.email,
+          passwordHash: row.password_hash || null,
           name: row.name,
           handle: row.handle,
           avatarUrl: row.avatar_url,
@@ -428,8 +467,8 @@ function createPostgresAccountStore({ databaseUrl }) {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS mm_users (
         id TEXT PRIMARY KEY,
-        google_sub TEXT UNIQUE,
         email TEXT UNIQUE,
+        password_hash TEXT,
         name TEXT NOT NULL,
         handle TEXT UNIQUE NOT NULL,
         avatar_url TEXT,
@@ -437,6 +476,7 @@ function createPostgresAccountStore({ databaseUrl }) {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      ALTER TABLE mm_users ADD COLUMN IF NOT EXISTS password_hash TEXT;
       CREATE TABLE IF NOT EXISTS mm_friendships (
         user_a TEXT NOT NULL REFERENCES mm_users(id) ON DELETE CASCADE,
         user_b TEXT NOT NULL REFERENCES mm_users(id) ON DELETE CASCADE,
@@ -477,31 +517,71 @@ function createPostgresAccountStore({ databaseUrl }) {
       return mapRow(rows[0]);
     },
 
-    async upsertGoogleUser({ googleSub, email, name, avatarUrl, preferredHandle = null, localData = null }) {
+    async getUserByEmail(email) {
       await init();
-      const { rows } = await pool.query(
-        'SELECT * FROM mm_users WHERE google_sub = $1 OR ($2::text IS NOT NULL AND LOWER(email) = LOWER($2)) LIMIT 1',
-        [googleSub, email || null]
-      );
-      if (rows[0]) {
-        const existing = mapRow(rows[0]);
-        const mergedData = localData ? mergeProfileData(existing.data, localData) : existing.data;
-        const { rows: updated } = await pool.query(
-          'UPDATE mm_users SET google_sub = COALESCE(google_sub, $2), avatar_url = COALESCE($3, avatar_url), data = $4::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *',
-          [existing.id, googleSub, avatarUrl || null, JSON.stringify(mergedData)]
-        );
-        return mapRow(updated[0]);
+      const norm = String(email || '').trim().toLowerCase();
+      if (!norm) return null;
+      const { rows } = await pool.query('SELECT * FROM mm_users WHERE LOWER(email) = $1', [norm]);
+      return mapRow(rows[0]);
+    },
+
+    async getUserByIdentifier(identifier) {
+      await init();
+      const raw = String(identifier || '').trim();
+      if (!raw) return null;
+      if (raw.includes('@') && !raw.startsWith('@')) {
+        return this.getUserByEmail(raw);
+      }
+      return this.getUserByHandle(raw);
+    },
+
+    async createPasswordUser({ email, passwordHash, name, preferredHandle = null, localData = null }) {
+      await init();
+      const normEmail = String(email || '').trim().toLowerCase();
+      if (!normEmail) throw new Error('A valid email address is required.');
+      const existingEmail = await pool.query('SELECT 1 FROM mm_users WHERE LOWER(email) = $1', [normEmail]);
+      if (existingEmail.rowCount > 0) {
+        const err = new Error('An account with that email already exists.');
+        err.code = 'email_taken';
+        throw err;
+      }
+
+      let handle;
+      if (preferredHandle) {
+        const cleaned = sanitizeHandle(preferredHandle);
+        if (cleaned.length < 3) {
+          throw new Error('Handle must be at least 3 letters or numbers.');
+        }
+        const existingHandle = await pool.query('SELECT 1 FROM mm_users WHERE LOWER(handle) = $1', [cleaned]);
+        if (existingHandle.rowCount > 0) {
+          const err = new Error(`@${cleaned} is already taken.`);
+          err.code = 'handle_taken';
+          throw err;
+        }
+        handle = cleaned;
+      } else {
+        handle = await allocateUniqueHandle(defaultHandleBase(name, normEmail));
       }
 
       const id = crypto.randomUUID();
-      const baseHandle = sanitizeHandle(preferredHandle) || defaultHandleBase(name, email);
-      const handle = await allocateUniqueHandle(baseHandle);
       const data = mergeProfileData(defaultUserData(), localData);
       const { rows: inserted } = await pool.query(
-        'INSERT INTO mm_users (id, google_sub, email, name, handle, avatar_url, data) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING *',
-        [id, googleSub, email || null, String(name || 'Cinephile').slice(0, 40), handle, avatarUrl || null, JSON.stringify(data)]
+        'INSERT INTO mm_users (id, email, password_hash, name, handle, data) VALUES ($1, $2, $3, $4, $5, $6::jsonb) RETURNING *',
+        [id, normEmail, passwordHash, String(name || 'Cinephile').trim().slice(0, 40) || 'Cinephile', handle, JSON.stringify(data)]
       );
       return mapRow(inserted[0]);
+    },
+
+    async mergeLocalDataIntoUser(userId, localData) {
+      await init();
+      const existing = await this.getUserById(userId);
+      if (!existing || !localData) return existing;
+      const merged = mergeProfileData(existing.data, localData);
+      const { rows } = await pool.query(
+        'UPDATE mm_users SET data = $2::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *',
+        [userId, JSON.stringify(merged)]
+      );
+      return mapRow(rows[0]);
     },
 
     async updateUser(userId, patch = {}) {

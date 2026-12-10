@@ -1,8 +1,15 @@
-// Google Sign-In, Cloud Profile Sync, and Friends Graph REST routes for MovieMatch v2.
+// Hardened Email/Password Auth, Cloud Profile Sync, and Friends Graph REST routes for MovieMatch v2.
 
 import express from 'express';
-import { OAuth2Client } from 'google-auth-library';
 import { extractBearerToken, signSessionToken, verifySessionToken } from '../auth/session.js';
+import {
+  hashPassword,
+  normalizeEmail,
+  validatePasswordStrength,
+  verifyDummyPassword,
+  verifyPassword,
+} from '../auth/password.js';
+import { createAuthRateLimiter } from '../auth/rateLimit.js';
 import { l2Normalize } from '../engine/vectorStore.js';
 import { projectTasteFingerprint } from '../engine/axes.js';
 import { computeConsensus, computeGroupChemistry } from '../engine/consensus.js';
@@ -116,14 +123,19 @@ function toPublicFriend(store, me, other, isOnline) {
 export function createAuthRouter({
   store,
   accountStore,
-  googleClientId = process.env.GOOGLE_CLIENT_ID || null,
   sessionSecret = process.env.SESSION_SECRET || null,
-  allowDevAuth = !process.env.GOOGLE_CLIENT_ID && process.env.NODE_ENV !== 'production',
   isUserOnline = () => false,
   notifyUser = () => {},
 }) {
   const router = express.Router();
-  const googleClient = googleClientId ? new OAuth2Client(googleClientId) : null;
+  const loginLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 10 });
+  const registerLimiter = createAuthRateLimiter({ windowMs: 15 * 60 * 1000, maxAttempts: 8 });
+
+  function clientIp(req) {
+    const fwd = req.headers?.['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+    return req.ip || req.socket?.remoteAddress || 'unknown';
+  }
 
   async function requireAuth(req, res, next) {
     const token = extractBearerToken(req);
@@ -139,15 +151,17 @@ export function createAuthRouter({
     next();
   }
 
-  function issueAuthResponse(res, user) {
+  function issueAuthResponse(res, user, statusCode = 200) {
     const token = signSessionToken({ uid: user.id, handle: user.handle }, { secret: sessionSecret });
+    const isProd = process.env.NODE_ENV === 'production';
     res.cookie?.('mm_session', token, {
       httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      sameSite: isProd ? 'none' : 'lax',
+      secure: isProd,
+      path: '/',
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
-    return res.json({
+    return res.status(statusCode).json({
       token,
       user: toPublicSelf(store, user),
     });
@@ -156,70 +170,102 @@ export function createAuthRouter({
   // Auth feature discovery for the frontend.
   router.get('/auth/config', (req, res) => {
     res.json({
-      googleClientId: googleClientId || null,
-      devAuthEnabled: Boolean(allowDevAuth),
+      method: 'password',
       storageMode: accountStore.mode,
     });
   });
 
-  // Real Google Identity Services (GIS) ID token verification & upsert.
-  router.post('/auth/google', async (req, res) => {
-    try {
-      if (!googleClient || !googleClientId) {
-        return res.status(503).json({
-          error: 'google_not_configured',
-          message: 'Set GOOGLE_CLIENT_ID on the server to enable Google Sign-In.',
-        });
-      }
-      const credential = typeof req.body?.credential === 'string' ? req.body.credential : '';
-      if (!credential) {
-        return res.status(400).json({ error: 'bad_request', message: 'Missing Google ID token.' });
-      }
-      const ticket = await googleClient.verifyIdToken({
-        idToken: credential,
-        audience: googleClientId,
+  // Create a new account with scrypt-hashed password + automatic local data migration.
+  router.post('/auth/register', async (req, res) => {
+    const ip = clientIp(req);
+    const rate = registerLimiter.check(`reg:${ip}`);
+    if (!rate.allowed) {
+      res.set('Retry-After', String(rate.retryAfterSec));
+      return res.status(429).json({
+        error: 'rate_limited',
+        message: 'Too many signup attempts. Please wait a few minutes and try again.',
       });
-      const payload = ticket.getPayload();
-      if (!payload?.sub) {
-        return res.status(401).json({ error: 'invalid_token', message: 'Could not verify Google token.' });
-      }
-      const user = await accountStore.upsertGoogleUser({
-        googleSub: payload.sub,
-        email: payload.email || null,
-        name: payload.name || payload.given_name || 'Cinephile',
-        avatarUrl: payload.picture || null,
-        localData: req.body?.localData || null,
-      });
-      return issueAuthResponse(res, user);
-    } catch (err) {
-      return res.status(401).json({ error: 'invalid_token', message: err.message || 'Google authentication failed.' });
     }
-  });
 
-  // Local Dev Quick-Switch Sign-In (strictly disabled in production or when GOOGLE_CLIENT_ID is set).
-  router.post('/auth/dev', async (req, res) => {
-    if (!allowDevAuth) {
-      return res.status(403).json({ error: 'dev_auth_disabled', message: 'Dev quick-sign-in is disabled.' });
-    }
     try {
       const name = String(req.body?.name || '').trim().slice(0, 40);
-      const email = String(req.body?.email || '').trim().toLowerCase();
+      const email = normalizeEmail(req.body?.email);
+      const password = req.body?.password;
       const handle = req.body?.handle ? String(req.body.handle).trim() : null;
-      if (!name || !email) {
-        return res.status(400).json({ error: 'bad_request', message: 'Name and email are required.' });
+
+      if (!name || name.length < 2) {
+        return res.status(400).json({ error: 'bad_request', message: 'Please enter a display name (2+ characters).' });
       }
-      const user = await accountStore.upsertGoogleUser({
-        googleSub: `dev:${email}`,
+      if (!email) {
+        return res.status(400).json({ error: 'bad_request', message: 'Please enter a valid email address.' });
+      }
+      const pwCheck = validatePasswordStrength(password);
+      if (!pwCheck.ok) {
+        return res.status(400).json({ error: 'weak_password', message: pwCheck.message });
+      }
+
+      const passwordHash = await hashPassword(password);
+      const user = await accountStore.createPasswordUser({
         email,
+        passwordHash,
         name,
-        avatarUrl: null,
         preferredHandle: handle,
         localData: req.body?.localData || null,
       });
-      return issueAuthResponse(res, user);
+
+      registerLimiter.recordFailure(`reg:${ip}`);
+      return issueAuthResponse(res, user, 201);
     } catch (err) {
-      return res.status(400).json({ error: 'bad_request', message: err.message });
+      registerLimiter.recordFailure(`reg:${ip}`);
+      const status = err.code === 'email_taken' || err.code === 'handle_taken' ? 409 : 400;
+      return res.status(status).json({
+        error: err.code || 'bad_request',
+        message: err.message || 'Could not create account.',
+      });
     }
+  });
+
+  // Sign in with Email or @handle + Password (constant-time scrypt + brute-force rate limit).
+  router.post('/auth/login', async (req, res) => {
+    const ip = clientIp(req);
+    const identifier = String(req.body?.identifier || req.body?.email || '').trim().toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const bucketKey = `login:${ip}:${identifier || 'anon'}`;
+
+    const rate = loginLimiter.check(bucketKey);
+    if (!rate.allowed) {
+      res.set('Retry-After', String(rate.retryAfterSec));
+      return res.status(429).json({
+        error: 'rate_limited',
+        message: 'Too many failed sign-in attempts. Please wait a few minutes and try again.',
+      });
+    }
+
+    if (!identifier || !password) {
+      loginLimiter.recordFailure(bucketKey);
+      return res.status(400).json({ error: 'bad_request', message: 'Email (or @handle) and password are required.' });
+    }
+
+    const user = await accountStore.getUserByIdentifier(identifier);
+    if (!user || !user.passwordHash) {
+      // Constant-time dummy scrypt work prevents timing-based account enumeration.
+      await verifyDummyPassword(password);
+      loginLimiter.recordFailure(bucketKey);
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid email or password.' });
+    }
+
+    const valid = await verifyPassword(password, user.passwordHash);
+    if (!valid) {
+      loginLimiter.recordFailure(bucketKey);
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Invalid email or password.' });
+    }
+
+    loginLimiter.reset(bucketKey);
+    const finalUser = req.body?.localData
+      ? await accountStore.mergeLocalDataIntoUser(user.id, req.body.localData)
+      : user;
+
+    return issueAuthResponse(res, finalUser);
   });
 
   router.get('/auth/me', requireAuth, (req, res) => {
@@ -227,7 +273,13 @@ export function createAuthRouter({
   });
 
   router.post('/auth/logout', (req, res) => {
-    res.clearCookie?.('mm_session');
+    const isProd = process.env.NODE_ENV === 'production';
+    res.clearCookie?.('mm_session', {
+      httpOnly: true,
+      sameSite: isProd ? 'none' : 'lax',
+      secure: isProd,
+      path: '/',
+    });
     res.json({ ok: true });
   });
 

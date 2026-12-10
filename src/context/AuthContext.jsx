@@ -5,15 +5,15 @@ import {
   fetchCurrentUser,
   fetchFriendQuickOverlapApi,
   fetchFriendsApi,
+  loginAccountApi,
   logoutApi,
   patchProfileApi,
   readAuthToken,
+  registerAccountApi,
   removeFriendApi,
   respondFriendRequestApi,
   searchUsersApi,
   sendFriendRequestApi,
-  signInDevApi,
-  signInWithGoogleApi,
   writeAuthToken,
 } from '../api/authApi';
 
@@ -23,7 +23,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(readAuthToken);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(readAuthToken()));
-  const [authConfig, setAuthConfig] = useState({ googleClientId: null, devAuthEnabled: false });
+  const [authConfig, setAuthConfig] = useState({ method: 'password', storageMode: 'file' });
   const [friendsData, setFriendsData] = useState(EMPTY_FRIENDS);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
@@ -97,17 +97,17 @@ export function AuthProvider({ children }) {
     [refreshFriends]
   );
 
-  const signInWithGoogle = useCallback(
-    async (credential, localData = null) => {
-      const res = await signInWithGoogleApi({ credential, localData });
+  const register = useCallback(
+    async ({ name, email, password, handle }, localData = null) => {
+      const res = await registerAccountApi({ name, email, password, handle, localData });
       return completeSignIn(res);
     },
     [completeSignIn]
   );
 
-  const signInDev = useCallback(
-    async ({ name, email, handle }, localData = null) => {
-      const res = await signInDevApi({ name, email, handle, localData });
+  const login = useCallback(
+    async ({ identifier, password }, localData = null) => {
+      const res = await loginAccountApi({ identifier, password, localData });
       return completeSignIn(res);
     },
     [completeSignIn]
@@ -177,9 +177,10 @@ export function AuthProvider({ children }) {
       friendsData,
       authModalOpen,
       setAuthModalOpen,
-      signInWithGoogle,
-      signInDev,
+      register,
+      login,
       signOut,
+      logout: signOut,
       syncProfile,
       refreshFriends,
       searchUsers: searchUsersApi,
@@ -195,8 +196,8 @@ export function AuthProvider({ children }) {
       authConfig,
       friendsData,
       authModalOpen,
-      signInWithGoogle,
-      signInDev,
+      register,
+      login,
       signOut,
       syncProfile,
       refreshFriends,

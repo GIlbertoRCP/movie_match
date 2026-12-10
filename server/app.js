@@ -21,9 +21,7 @@ export function createGameServer({
   store = createVectorStore(createStarterCatalog()),
   localMedia = createLocalMediaConnector(),
   accountStore = createAccountStore(),
-  googleClientId = process.env.GOOGLE_CLIENT_ID || null,
   sessionSecret = process.env.SESSION_SECRET || null,
-  allowDevAuth = !process.env.GOOGLE_CLIENT_ID && process.env.NODE_ENV !== 'production',
   timings,
   voteRate,
   logger = console,
@@ -74,9 +72,7 @@ export function createGameServer({
   const authRouter = createAuthRouter({
     store,
     accountStore,
-    googleClientId,
     sessionSecret,
-    allowDevAuth,
     isUserOnline: (uid) => isUserOnline(uid),
     notifyUser: (uid, ev, payload) => notifyUser(uid, ev, payload),
   });

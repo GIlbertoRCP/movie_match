@@ -29,7 +29,6 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
     clients = [];
     server = createGameServer({
       accountStore: createAccountStore({ databaseUrl: null, filePath: null }), // isolated in-memory
-      allowDevAuth: true,
       sessionSecret: 'test-session-secret-1234567890',
       logger: { error: () => {}, info: () => {} },
     });
@@ -65,17 +64,26 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
     return socket;
   }
 
-  it('signs in two users, migrates local data, builds friendship, computes instant overlap, and sends a live 1-click room invite', async () => {
+  it('registers & logs in users securely with scrypt, migrates local data, builds friendship, blends tastes, and sends a live 1-click room invite', async () => {
     const cfg = await api('/api/auth/config');
     expect(cfg.status).toBe(200);
-    expect(cfg.data.devAuthEnabled).toBe(true);
+    expect(cfg.data.method).toBe('password');
 
-    // Sign in User A with local Saved List & Diary migration
-    const aLogin = await api('/api/auth/dev', {
+    // Weak password is rejected
+    const weak = await api('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'Gilberto', email: 'gilberto@test.local', password: 'short' },
+    });
+    expect(weak.status).toBe(400);
+    expect(weak.data.error).toBe('weak_password');
+
+    // Register User A with strong password + local Saved List & Diary migration
+    const aLogin = await api('/api/auth/register', {
       method: 'POST',
       body: {
         name: 'Gilberto',
         email: 'gilberto@test.local',
+        password: 'CinemaPassword2026!',
         handle: 'gilberto',
         localData: {
           savedMovies: [
@@ -86,17 +94,42 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
         },
       },
     });
-    expect(aLogin.status).toBe(200);
+    expect(aLogin.status).toBe(201);
     expect(aLogin.data.user.handle).toBe('gilberto');
+    expect(aLogin.data.user.passwordHash).toBeUndefined();
     expect(aLogin.data.user.data.savedMovies).toHaveLength(2);
     expect(aLogin.data.user.fingerprint).toHaveLength(6);
 
-    // Sign in User B with overlapping saved movie (Arrival) & loved diary film
-    const bLogin = await api('/api/auth/dev', {
+    // Duplicate email rejected with 409
+    const dup = await api('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'Other', email: 'GILBERTO@test.local', password: 'AnotherPassword99!' },
+    });
+    expect(dup.status).toBe(409);
+
+    // Wrong password rejected with generic 401
+    const wrongPw = await api('/api/auth/login', {
+      method: 'POST',
+      body: { identifier: 'gilberto@test.local', password: 'WrongPassword999' },
+    });
+    expect(wrongPw.status).toBe(401);
+    expect(wrongPw.data.error).toBe('invalid_credentials');
+
+    // Valid login by @handle succeeds
+    const handleLogin = await api('/api/auth/login', {
+      method: 'POST',
+      body: { identifier: '@gilberto', password: 'CinemaPassword2026!' },
+    });
+    expect(handleLogin.status).toBe(200);
+    expect(handleLogin.data.user.id).toBe(aLogin.data.user.id);
+
+    // Register User B with overlapping saved movie (Arrival) & loved diary film
+    const bLogin = await api('/api/auth/register', {
       method: 'POST',
       body: {
         name: 'Maya',
         email: 'maya@test.local',
+        password: 'MayaCinema2026!',
         handle: 'maya',
         localData: {
           savedMovies: [{ id: 329865, title: 'Arrival', year: 2016 }],
@@ -104,7 +137,7 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
         },
       },
     });
-    expect(bLogin.status).toBe(200);
+    expect(bLogin.status).toBe(201);
 
     // User A edits handle & reinforces rolling taste vector
     const patched = await api('/api/auth/profile', {
