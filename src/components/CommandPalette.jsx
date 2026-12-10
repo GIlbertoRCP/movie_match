@@ -7,6 +7,7 @@ import {
   Loader2,
   Moon,
   Search,
+  Settings,
   Sparkles,
   Sun,
   Trophy,
@@ -28,6 +29,7 @@ export default function CommandPalette({
   soundEnabled,
   onToggleTheme,
   onToggleSound,
+  onOpenSettings = null,
   onSelectAction, // (actionId) => void
   onSeedFilm, // (movie) => void
 }) {
@@ -140,8 +142,20 @@ export default function CommandPalette({
         icon: theme === 'dark' ? Sun : Moon,
         run: onToggleTheme,
       },
+      ...(onOpenSettings
+        ? [
+            {
+              id: 'open_settings',
+              group: 'Preferences',
+              label: 'Open Settings & Language (EN / ES / FR / PT / JA)',
+              hint: 'Change interface language, streaming region, theme & data',
+              icon: Settings,
+              run: onOpenSettings,
+            },
+          ]
+        : []),
     ],
-    [soundEnabled, theme, onSelectAction, onToggleSound, onToggleTheme]
+    [soundEnabled, theme, onSelectAction, onToggleSound, onToggleTheme, onOpenSettings]
   );
 
   const items = useMemo(() => {

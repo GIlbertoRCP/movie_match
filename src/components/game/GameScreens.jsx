@@ -3,6 +3,7 @@ import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
 import { useGame, roomCodeFromUrl, tvCodeFromUrl, partyCodeFromUrl } from '../../game/useGame';
 import { useAuth, addHandleFromUrl } from '../../context/auth';
+import { useLanguage } from '../../context/language';
 import { useTheme } from '../../context/theme';
 import { useVisualViewport } from '../../game/useVisualViewport';
 import {
@@ -45,6 +46,7 @@ import CommandPalette from '../CommandPalette';
 import AsyncPartyView from '../AsyncPartyView';
 import BigScreenTV from '../BigScreenTV';
 import AuthModal from '../AuthModal';
+import SettingsModal from '../SettingsModal';
 import InviteToast from '../InviteToast';
 import GroupChemistryCard from '../GroupChemistryCard';
 import ThemeToggle from '../ThemeToggle';
@@ -107,6 +109,7 @@ export default function GameScreens() {
   const viewport = useVisualViewport();
   const reduced = useReducedMotion();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
 
   // Wave 1-3: Curved 3D IMAX Poster Vault, Cmd+K, Async Party, Big-Screen TV & Friends
   const [tvCode, setTvCode] = useState(tvCodeFromUrl);
@@ -116,6 +119,7 @@ export default function GameScreens() {
   );
   const [vaultFilms, setVaultFilms] = useState([]);
   const [cmdkOpen, setCmdkOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
   const [openDrawerOnHome, setOpenDrawerOnHome] = useState(() => Boolean(addHandleFromUrl()));
   const [drawerTabOnHome, setDrawerTabOnHome] = useState(() => (addHandleFromUrl() ? 'friends' : null));
@@ -886,8 +890,26 @@ export default function GameScreens() {
             soundEnabled={soundEnabled}
             onToggleTheme={toggleTheme}
             onToggleSound={handleToggleSound}
+            onOpenSettings={() => setSettingsOpen(true)}
             onSelectAction={handleCmdKAction}
             onSeedFilm={handleCmdKSeedFilm}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            region={region}
+            onChangeRegion={handleChangeRegion}
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
+            useDiaryPrior={useDiaryPrior}
+            onToggleDiaryPrior={handleToggleDiaryPrior}
+            seenCount={seenIds.length}
+            onClearSeen={handleClearSeen}
+            onExportBackup={handleExportBackup}
           />
         )}
       </AnimatePresence>
@@ -1092,10 +1114,10 @@ export default function GameScreens() {
           <div className="w-full max-w-4xl space-y-8">
             <div className="text-center">
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-tungsten">
-                {solo.pivotTitle ? 'Semantic Neighbor Pivot' : 'Tonight’s Programme'}
+                {solo.pivotTitle ? 'Semantic Neighbor Pivot' : t('results.eyebrow')}
               </p>
               <h1 className="mt-1 font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
-                {solo.pivotTitle ? `More like ${solo.pivotTitle}` : 'Tonight’s top picks'}
+                {solo.pivotTitle ? t('results.moreLike', { title: solo.pivotTitle }) : t('results.title')}
               </h1>
               <p className={`mt-2 text-sm ${mutedText}`}>
                 {solo.pivotTitle
@@ -1157,7 +1179,7 @@ export default function GameScreens() {
                 className={`${primaryButton} cursor-pointer`}
               >
                 <RotateCcw size={18} aria-hidden="true" />
-                Run a fresh calibration
+                {t('results.freshBtn')}
               </button>
               <button
                 type="button"
@@ -1169,7 +1191,7 @@ export default function GameScreens() {
                 className={`${secondaryButton} cursor-pointer`}
               >
                 <Users size={18} aria-hidden="true" />
-                Watch with someone
+                {t('results.watchWithSomeone')}
               </button>
             </div>
           </div>
@@ -1248,6 +1270,7 @@ export default function GameScreens() {
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
           onOpenCmdK={() => setCmdkOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
           onEnterApp={handleEnterFromStage}
         />
         {paletteOverlay}
@@ -1277,6 +1300,7 @@ export default function GameScreens() {
         initialDrawerTab={drawerTabOnHome}
         onOpenStage={() => setStageOpen(true)}
         onOpenCmdK={() => setCmdkOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onStartSolo={handleStartSolo}

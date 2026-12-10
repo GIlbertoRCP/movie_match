@@ -9,19 +9,11 @@ import {
 } from 'lucide-react';
 import PosterVault3D from './PosterVault3D';
 import TopNav from './TopNav';
+import { useLanguage } from '../context/language';
 import { cinemaAudio } from '../utils/cinemaFx';
 import { tagChip, tungstenButton } from './ui';
 
-const VAULT_MOODS = [
-  { id: null, label: 'All Films' },
-  { id: 'cozy', label: 'Cozy & Warm' },
-  { id: 'tense', label: 'Taut & Tense' },
-  { id: 'mind-bending', label: 'Mind-Bending' },
-  { id: 'laugh', label: 'Sharp Comedy' },
-  { id: 'prestige', label: 'Prestige Drama' },
-  { id: 'late-night', label: 'Late Night' },
-  { id: 'international', label: 'World Cinema' },
-];
+const VAULT_MOOD_IDS = [null, 'cozy', 'tense', 'mind-bending', 'laugh', 'prestige', 'late-night', 'international'];
 
 // Full-Viewport Curved 3D IMAX Poster Vault Opening Screen.
 // Spin real movie posters in 3D, spotlight moods in real time, click any poster to seed tonight's run,
@@ -33,14 +25,24 @@ export default function CinemaLanding({
   soundEnabled = false,
   onToggleSound,
   onOpenCmdK,
+  onOpenSettings,
   onEnterApp, // (action: 'start_solo' | 'console' | 'bracket' | 'multiplayer' | 'archive' | 'friends', opts?: { moodPreset?, seedMovie? }) => void
 }) {
+  const { t } = useLanguage();
   const [selectedMood, setSelectedMood] = useState(null);
   const [hoveredMood, setHoveredMood] = useState(null);
   const [hoveredFilm, setHoveredFilm] = useState(null);
   const [selectedFilm, setSelectedFilm] = useState(null);
   const [diving, setDiving] = useState(false);
   const reduced = useReducedMotion();
+
+  const vaultMoods = VAULT_MOOD_IDS.map((id) => ({
+    id,
+    label: id ? t(`moods.${id}`) : t('vault.allFilms'),
+  }));
+  const selectedMoodLabel = selectedMood
+    ? vaultMoods.find((x) => x.id === selectedMood)?.label || selectedMood
+    : null;
 
   const activeMood = hoveredMood ?? selectedMood;
   const ambientFilm = selectedFilm || hoveredFilm;
@@ -117,6 +119,7 @@ export default function CinemaLanding({
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
         onOpenCmdK={onOpenCmdK}
+        onOpenSettings={onOpenSettings}
         onSelectTab={(tab) => {
           if (tab === 'vault') return;
           if (tab === 'calibrate') triggerLaunch('console');
@@ -129,7 +132,8 @@ export default function CinemaLanding({
       {/* Top Editorial Whisper Title (cleanly above the 3D poster arc) */}
       <div className="relative z-20 px-4 pt-3 sm:pt-4 text-center pointer-events-none">
         <h1 className="font-serif text-3xl sm:text-5xl tracking-[-0.02em] text-stone-50">
-          Spin the vault. Pick a <span className="italic text-[#E59A4D]">spark</span>.
+          {t('vault.headlinePre')}
+          <span className="italic text-[#E59A4D]">{t('vault.headlineAccent')}</span>.
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-stone-400">
           {hoveredFilm ? (
@@ -138,10 +142,10 @@ export default function CinemaLanding({
               {hoveredFilm.year ? ` · ${hoveredFilm.year}` : ''}
               {hoveredFilm.directors?.[0] ? ` · Dir. ${hoveredFilm.directors[0]}` : ''}
               {' · '}
-              <span className="text-[#E59A4D]">Click poster to seed tonight</span>
+              <span className="text-[#E59A4D]">{t('vault.clickToSeed')}</span>
             </span>
           ) : (
-            'Drag or scroll to orbit · Hover a mood to spotlight · Click any poster to start from it'
+            t('vault.subtitle')
           )}
         </p>
       </div>
@@ -168,7 +172,7 @@ export default function CinemaLanding({
             aria-label="Spotlight a mood in the 3D vault"
             className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]"
           >
-            {VAULT_MOODS.map((m) => {
+            {vaultMoods.map((m) => {
               const active = selectedMood === m.id;
               return (
                 <button
@@ -197,9 +201,9 @@ export default function CinemaLanding({
           {/* Direct Launch Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-800/80 pt-3">
             <p className="hidden md:block text-xs text-stone-400">
-              {selectedMood
-                ? `Mood locked: ${VAULT_MOODS.find((x) => x.id === selectedMood)?.label} — ready to calibrate`
-                : 'Zero scrolling · Converge on 3 watchable picks in 6 fast choices'}
+              {selectedMoodLabel
+                ? t('vault.moodLocked', { mood: selectedMoodLabel })
+                : t('vault.zeroScrolling')}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
@@ -209,7 +213,7 @@ export default function CinemaLanding({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700/80 bg-white/5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <SlidersHorizontal size={13} aria-hidden="true" />
-                Streaming &amp; Watchlist
+                {t('vault.streamingWatchlist')}
               </button>
 
               <button
@@ -218,7 +222,7 @@ export default function CinemaLanding({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-stone-700/80 bg-white/5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:border-[#E59A4D]/60 hover:text-[#E59A4D] transition-colors cursor-pointer"
               >
                 <Trophy size={13} aria-hidden="true" />
-                8-Film Showdown
+                {t('vault.showdown')}
               </button>
 
               <button
@@ -228,9 +232,9 @@ export default function CinemaLanding({
               >
                 <Sparkles size={15} aria-hidden="true" />
                 <span>
-                  {selectedMood
-                    ? `Start ${VAULT_MOODS.find((x) => x.id === selectedMood)?.label}`
-                    : 'Start 6-Round Calibration'}
+                  {selectedMoodLabel
+                    ? t('vault.startMood', { mood: selectedMoodLabel })
+                    : t('vault.startCalibration')}
                 </span>
                 <ArrowRight size={14} aria-hidden="true" />
               </button>
@@ -290,7 +294,7 @@ export default function CinemaLanding({
                   </div>
                   <div className="min-w-0 flex-1 pb-0.5">
                     <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#E59A4D]">
-                      Selected from 3D Vault
+                      {t('vault.selectedBadge')}
                     </p>
                     <h2 id="vault-seed-title" className="mt-0.5 font-serif text-2xl sm:text-3xl leading-tight text-stone-50">
                       {selectedFilm.title}
@@ -325,14 +329,14 @@ export default function CinemaLanding({
                     className={`${tungstenButton} flex-1 py-2.5 text-xs sm:text-sm cursor-pointer`}
                   >
                     <Sparkles size={15} aria-hidden="true" />
-                    Start calibration seeded from this film
+                    {t('vault.seedBtn')}
                   </button>
                   <button
                     type="button"
                     onClick={() => triggerLaunch('console', { seedMovie: selectedFilm })}
                     className="rounded-xl border border-stone-700 bg-white/5 px-3.5 py-2.5 text-xs font-medium text-stone-200 hover:bg-white/10 transition-colors cursor-pointer"
                   >
-                    Add filters first
+                    {t('vault.addFiltersFirst')}
                   </button>
                 </div>
               </div>

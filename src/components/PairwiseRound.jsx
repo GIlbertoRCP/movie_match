@@ -5,6 +5,7 @@ import ThemeToggle from './ThemeToggle';
 import PlayerChips from './game/PlayerChips';
 import LobbyCard3D from './LobbyCard3D';
 import TasteFingerprint from './TasteFingerprint';
+import { useLanguage } from '../context/language';
 import { quietButton, secondaryButton, tagChip, mutedText } from './ui';
 
 const LANG_LABELS = {
@@ -89,6 +90,8 @@ function FilmCard({
   reduced,
   onChoose,
   onHoverChange,
+  pickVibeLabel = 'Pick this vibe',
+  pickShortLabel = 'Pick',
 }) {
   const [expanded, setExpanded] = useState(false);
   const tags = [...(film.genres || []).slice(0, 2), ...(film.keywords || []).slice(0, 2)].slice(0, 3);
@@ -260,8 +263,8 @@ function FilmCard({
           onClick={onChoose}
           className="rounded-full px-2.5 sm:px-3 py-1 font-medium text-stone-800 group-hover:bg-[#B86426] group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-[#E59A4D] dark:group-hover:text-[#161310] transition-colors cursor-pointer disabled:opacity-40"
         >
-          <span className="hidden sm:inline">Pick this vibe</span>
-          <span className="sm:hidden">Pick</span>
+          <span className="hidden sm:inline">{pickVibeLabel}</span>
+          <span className="sm:hidden">{pickShortLabel}</span>
         </button>
       </div>
       </motion.div>
@@ -289,6 +292,7 @@ export default function PairwiseRound({
   onComputeNow = null,
   waitingForOthers = false,
 }) {
+  const { t } = useLanguage();
   const [filmA, filmB] = pair || [];
   const [chosenId, setChosenId] = useState(null);
   const [hoverPoster, setHoverPoster] = useState(null);
@@ -371,16 +375,16 @@ export default function PairwiseRound({
           <StepPips round={round} totalRounds={totalRounds} done={waitingForOthers} />
           <p className={`text-xs ${mutedText}`}>
             {waitingForOthers ? (
-              'Waiting for everyone to finish'
+              t('round.waiting')
             ) : (
               <>
                 <span className="font-serif text-sm tabular-nums text-stone-900 dark:text-stone-100">
                   {round} / {totalRounds}
                 </span>
                 {' · '}
-                {calibrationStage === 'fine' ? 'Fine-tuning your picks' : 'Exploring your vibe'}
+                {calibrationStage === 'fine' ? t('round.fineTuning') : t('round.exploring')}
                 {poolSize ? (
-                  <span className="hidden sm:inline"> · {poolSize.toLocaleString()} films</span>
+                  <span className="hidden sm:inline"> · {t('nav.filmsCount', { count: poolSize.toLocaleString() })}</span>
                 ) : null}
               </>
             )}
@@ -401,12 +405,12 @@ export default function PairwiseRound({
               <TasteFingerprint axes={tasteSignal.fingerprint} variant="mini" />
               <div className="flex flex-col leading-tight">
                 <span className={`text-[10px] uppercase tracking-[0.12em] ${mutedText}`}>
-                  Taste vector
+                  {t('round.tasteVector')}
                 </span>
                 <span className="font-serif text-xs tabular-nums text-stone-900 dark:text-stone-100">
                   {tasteSignal.convergencePct > 0
-                    ? `${tasteSignal.convergencePct}% locked`
-                    : 'Calibrating'}
+                    ? t('round.locked', { pct: tasteSignal.convergencePct })
+                    : t('round.calibrating')}
                 </span>
               </div>
             </div>
@@ -464,7 +468,7 @@ export default function PairwiseRound({
         ) : filmA && filmB ? (
           <div className="space-y-4 sm:space-y-5">
             <h1 className="text-center font-serif text-xl sm:text-3xl text-stone-900 dark:text-stone-50">
-              Which feels closer to tonight?
+              {t('round.question')}
             </h1>
 
             {/* Side-by-side 2-column split on BOTH mobile and desktop */}
@@ -482,6 +486,8 @@ export default function PairwiseRound({
                   receding={chosenId === filmB.id}
                   reduced={reduced}
                   onHoverChange={setHoverPoster}
+                  pickVibeLabel={t('round.pickVibe')}
+                  pickShortLabel={t('round.pickShort')}
                   onChoose={() => castVote({ winnerId: filmA.id, loserId: filmB.id, neither: false })}
                 />
 
@@ -502,6 +508,8 @@ export default function PairwiseRound({
                   receding={chosenId === filmA.id}
                   reduced={reduced}
                   onHoverChange={setHoverPoster}
+                  pickVibeLabel={t('round.pickVibe')}
+                  pickShortLabel={t('round.pickShort')}
                   onChoose={() => castVote({ winnerId: filmB.id, loserId: filmA.id, neither: false })}
                 />
               </div>
@@ -516,7 +524,7 @@ export default function PairwiseRound({
                   className={`${quietButton} cursor-pointer`}
                 >
                   <Undo2 size={15} aria-hidden="true" />
-                  Undo
+                  {t('round.undo')}
                   <span className="hidden sm:inline text-xs opacity-70 ml-0.5">(Z)</span>
                 </button>
               )}
@@ -531,7 +539,7 @@ export default function PairwiseRound({
                 ) : (
                   <SkipForward size={15} aria-hidden="true" />
                 )}
-                Neither — skip both
+                {t('round.neither')}
                 <span className="hidden sm:inline text-xs opacity-70 ml-0.5">(Space)</span>
               </button>
             </div>

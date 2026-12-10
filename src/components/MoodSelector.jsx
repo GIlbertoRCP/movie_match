@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useLanguage } from '../context/language';
 import { mutedText } from './ui';
 
 // Bespoke kinetic SVG emblems for each cinema mood.
@@ -196,9 +197,11 @@ export default function MoodSelector({
   selectedMood = null,
   onSelectMood,
   compact = false,
+  hideHeader = false,
 }) {
   const [hoveredId, setHoveredId] = useState(null);
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
 
   if (!moodPresets.length) return null;
 
@@ -206,13 +209,14 @@ export default function MoodSelector({
     {
       id: null,
       code: '00',
-      label: 'Open Night',
+      label: t('moods.open'),
       shortTag: 'Explore broadly',
       description: 'Let 6 pairwise rounds discover your mood from scratch',
       previewPosters: [],
     },
     ...moodPresets.map((m, idx) => ({
       ...m,
+      label: t(`moods.${m.id}`) !== `moods.${m.id}` ? t(`moods.${m.id}`) : m.label,
       code: String(idx + 1).padStart(2, '0'),
     })),
   ];
@@ -221,12 +225,14 @@ export default function MoodSelector({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedText}`}>
-          Set tonight&apos;s mood
-        </span>
-        <span className={`text-xs ${mutedText}`}>{activeCard.description}</span>
-      </div>
+      {!hideHeader && (
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedText}`}>
+            Set tonight&apos;s mood
+          </span>
+          <span className={`text-xs ${mutedText}`}>{activeCard.description}</span>
+        </div>
+      )}
 
       {/* Symmetric 2x4 Editorial Screening Vignette Grid */}
       <div

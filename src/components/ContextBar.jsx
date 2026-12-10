@@ -13,6 +13,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { parseWatchlist, searchCatalog, SUPPORTED_REGIONS } from '../api/soloApi';
+import { useLanguage } from '../context/language';
 import MoodSelector from './MoodSelector';
 import { inputClass, secondaryButton, quietButton, tungstenChip, mutedText } from './ui';
 
@@ -75,8 +76,10 @@ export default function ContextBar({
   seedMovie = null,
   onSelectSeedMovie = null,
   compact = false,
+  deskMode = false, // Director's Calibration Desk mode: numbered sections, format & CTA owned by Desk/Ticket
   primaryAction = null, // optional right-aligned CTA rendered inside the unified bottom dock
 }) {
+  const { t } = useLanguage();
   const [openTab, setOpenTab] = useState(null); // null | 'streaming' | 'pace' | 'watchlist'
   const [watchlistText, setWatchlistText] = useState('');
   const [parsing, setParsing] = useState(false);
@@ -239,17 +242,126 @@ export default function ContextBar({
   ];
 
   return (
-    <div className="space-y-4">
+    <div className={deskMode ? 'space-y-6' : 'space-y-4'}>
       {/* Band 1: Bespoke Animated Cinema Mood Vignette Grid */}
-      <MoodSelector
-        moodPresets={moodPresets}
-        selectedMood={filters.moodPreset ?? null}
-        onSelectMood={setMood}
-        compact={compact}
-      />
+      <div className="space-y-3">
+        {deskMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
+              {t('desk.sectionMood')}
+            </h2>
+            {onSelectSeedMovie && format !== 'bracket' && (
+              <div className="relative w-full sm:w-64">
+                {seedMovie ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-tungsten bg-tungsten-soft px-2.5 py-1 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {seedMovie.posterUrl && (
+                        <img
+                          src={seedMovie.posterUrl}
+                          alt=""
+                          className="h-5 w-3.5 shrink-0 rounded-xs object-cover"
+                        />
+                      )}
+                      <span className="truncate font-medium text-stone-900 dark:text-stone-100">
+                        {seedMovie.title}
+                        {seedMovie.year ? ` (${seedMovie.year})` : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectSeedMovie(null);
+                        setSeedQuery('');
+                        setSeedResults([]);
+                      }}
+                      aria-label="Clear seed film"
+                      className="shrink-0 rounded-full p-0.5 text-tungsten hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <Search
+                      size={13}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500"
+                    />
+                    <input
+                      type="text"
+                      value={seedQuery}
+                      onChange={(e) => setSeedQuery(e.target.value)}
+                      onFocus={() => setSeedFocused(true)}
+                      onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
+                      placeholder="Start from a film you love…"
+                      aria-label="Start from a film you love"
+                      className="w-full rounded-lg border border-[#DFD8CA] bg-[#FBF9F5] pl-8 pr-7 py-1.5 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#B86426] dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
+                    />
+                    {seedSearching && (
+                      <Loader2
+                        size={12}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-stone-400 motion-reduce:animate-none"
+                      />
+                    )}
+                    {seedFocused && seedResults.length > 0 && (
+                      <ul
+                        role="listbox"
+                        aria-label="Matching films"
+                        className="programme-card absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl py-1 shadow-xl"
+                      >
+                        {seedResults.map((m) => (
+                          <li key={m.id}>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => {
+                                onSelectSeedMovie(m);
+                                setSeedQuery('');
+                                setSeedResults([]);
+                                setSeedFocused(false);
+                              }}
+                              className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[#EFEAE0] dark:hover:bg-[#25221E] cursor-pointer"
+                            >
+                              {m.posterUrl ? (
+                                <img
+                                  src={m.posterUrl}
+                                  alt=""
+                                  className="h-8 w-5.5 shrink-0 rounded-xs object-cover bg-stone-200 dark:bg-stone-800"
+                                />
+                              ) : (
+                                <span className="h-8 w-5.5 shrink-0 rounded-xs bg-stone-200 dark:bg-stone-800" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-medium text-stone-900 dark:text-stone-100">
+                                  {m.title}
+                                </p>
+                                <p className={`truncate text-[11px] ${mutedText}`}>
+                                  {m.year ?? '—'}
+                                  {m.directors?.[0] ? ` · ${m.directors[0]}` : ''}
+                                </p>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        <MoodSelector
+          moodPresets={moodPresets}
+          selectedMood={filters.moodPreset ?? null}
+          onSelectMood={setMood}
+          compact={compact}
+          hideHeader={deskMode}
+        />
+      </div>
 
-      {/* Band 1.5: Discovery Format + Optional "Start from a film you love" Seed Search */}
-      {!compact && (onChangeFormat || onSelectSeedMovie) && (
+      {/* Band 1.5: Discovery Format + Optional "Start from a film you love" Seed Search (standard non-desk mode) */}
+      {!compact && !deskMode && (onChangeFormat || onSelectSeedMovie) && (
         <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 md:flex-row md:items-center md:justify-between dark:border-[#2A2622]">
           {onChangeFormat && (
             <div
@@ -394,71 +506,80 @@ export default function ContextBar({
       )}
 
       {/* Band 2: Unified Inline Filter Triggers + Pool Count + Primary CTA Dock */}
-      <div className="flex flex-col gap-3 border-t border-[#EAE4D9] pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#2A2622]">
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Pool filters">
-          {filterTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isOpen = openTab === tab.id;
-            const hasCount = tab.count > 0;
-            return (
+      <div className="space-y-2.5 border-t border-[#EAE4D9] pt-5 dark:border-[#2A2622]">
+        {deskMode && (
+          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
+            {t('desk.sectionFilters')}
+          </h2>
+        )}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Pool filters">
+            {filterTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isOpen = openTab === tab.id;
+              const hasCount = tab.count > 0;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isOpen}
+                  onClick={() => toggleTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${
+                    isOpen
+                      ? 'border-stone-900 bg-stone-900 text-stone-50 dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
+                      : hasCount
+                        ? 'border-[#B86426]/50 bg-tungsten-soft text-stone-900 dark:border-[#E59A4D]/50 dark:text-stone-100'
+                        : 'border-[#E5DFD4] bg-transparent text-stone-600 hover:border-stone-400 hover:text-stone-900 dark:border-[#2A2622] dark:text-stone-400 dark:hover:border-stone-600 dark:hover:text-stone-100'
+                  }`}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{tab.label}</span>
+                  {hasCount && (
+                    <span
+                      className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-serif text-[11px] tabular-nums ${
+                        isOpen
+                          ? 'bg-stone-50/20 text-stone-50 dark:bg-stone-900/20 dark:text-stone-900'
+                          : 'bg-[#B86426] text-stone-50 dark:bg-[#E59A4D] dark:text-[#141210]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            {hasAnyFilter && (
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={isOpen}
-                onClick={() => toggleTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-stone-500 ${
-                  isOpen
-                    ? 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                    : hasCount
-                      ? 'bg-[#E5DEC9] text-stone-900 dark:bg-[#312D27] dark:text-stone-100'
-                      : 'bg-transparent text-stone-600 hover:bg-[#EFEAE0] hover:text-stone-900 dark:text-stone-400 dark:hover:bg-[#25221E] dark:hover:text-stone-100'
-                }`}
+                onClick={resetAllFilters}
+                className={`${quietButton} text-xs cursor-pointer`}
               >
-                <Icon size={14} aria-hidden="true" />
-                <span>{tab.label}</span>
-                {hasCount && (
-                  <span
-                    className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-serif text-[11px] tabular-nums ${
-                      isOpen
-                        ? 'bg-stone-50/20 text-stone-50 dark:bg-stone-900/20 dark:text-stone-900'
-                        : 'bg-stone-900 text-stone-50 dark:bg-stone-100 dark:text-stone-900'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                )}
+                Reset
               </button>
-            );
-          })}
+            )}
+          </div>
 
-          {hasAnyFilter && (
-            <button
-              type="button"
-              onClick={resetAllFilters}
-              className={`${quietButton} text-xs cursor-pointer`}
-            >
-              Reset
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
-          {typeof poolSize === 'number' && (
-            <span className={`text-xs tabular-nums ${mutedText}`}>
-              {poolSize === 0 ? (
-                '0 films match'
-              ) : (
-                <>
-                  <span className="font-serif text-base text-stone-900 dark:text-stone-100">
-                    {poolSize.toLocaleString()}
-                  </span>{' '}
-                  {poolSize === 1 ? 'film' : 'films'}
-                </>
+          {!deskMode && (
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+              {typeof poolSize === 'number' && (
+                <span className={`text-xs tabular-nums ${mutedText}`}>
+                  {poolSize === 0 ? (
+                    '0 films match'
+                  ) : (
+                    <>
+                      <span className="font-serif text-base text-stone-900 dark:text-stone-100">
+                        {poolSize.toLocaleString()}
+                      </span>{' '}
+                      {poolSize === 1 ? 'film' : 'films'}
+                    </>
+                  )}
+                </span>
               )}
-            </span>
+              {primaryAction}
+            </div>
           )}
-          {primaryAction}
         </div>
       </div>
 

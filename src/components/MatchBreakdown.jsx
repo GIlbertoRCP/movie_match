@@ -23,6 +23,7 @@ import {
 import { fetchMovieTrailer, fetchMovieWatchLink } from '../api/soloApi';
 import TasteFingerprint from './TasteFingerprint';
 import DoubleFeatureModal from './DoubleFeatureModal';
+import { useLanguage } from '../context/language';
 import { secondaryButton, quietButton, tagChip, tungstenChip, mutedText } from './ui';
 
 const STEER_CONTROLS = [
@@ -472,6 +473,7 @@ export default function MatchBreakdown({
   const [recapOpen, setRecapOpen] = useState(false);
   const [dfState, setDfState] = useState(null); // { open, loading, pairing, error }
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
 
   async function handleOpenDoubleFeature(movie) {
     if (!onFetchDoubleFeature) return;
@@ -603,7 +605,7 @@ export default function MatchBreakdown({
               <div className="flex items-center gap-2">
                 <SlidersHorizontal size={14} className="text-tungsten" aria-hidden="true" />
                 <p className="text-xs font-medium uppercase tracking-[0.12em] text-stone-700 dark:text-stone-300">
-                  Steer tonight&apos;s taste vector live
+                  {t('results.steerHeader')}
                 </p>
               </div>
               {steerHistory.length > 0 && (
@@ -819,7 +821,7 @@ export default function MatchBreakdown({
                   <TasteFingerprint axes={fingerprint} variant="full" />
                   <div className="text-center sm:text-left max-w-xs space-y-1">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
-                      Tonight&apos;s Taste Fingerprint
+                      {t('results.fingerprintTitle')}
                     </p>
                     <p className={`text-xs leading-relaxed ${mutedText}`}>
                       Projected from your 384-dimensional preference vector onto 6 cinema axes. Tap any steering chip above to nudge it live.
@@ -840,7 +842,7 @@ export default function MatchBreakdown({
                   ) : (
                     <Plus size={14} aria-hidden="true" />
                   )}
-                  {extendingBusy ? 'Loading 3 rounds…' : 'Go 3 more rounds to sharpen'}
+                  {extendingBusy ? 'Loading 3 rounds…' : t('results.extendBtn')}
                 </button>
               )}
             </div>
@@ -1011,7 +1013,7 @@ export default function MatchBreakdown({
               className={`${quietButton} text-xs cursor-pointer`}
             >
               {copiedSummary ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedSummary ? 'Copied top 3 picks' : 'Copy tonight’s top 3 picks'}
+              {copiedSummary ? 'Copied top 3 picks' : t('results.copyPicks')}
             </button>
             {onExportTicket && (
               <button
@@ -1020,7 +1022,7 @@ export default function MatchBreakdown({
                 className={`${quietButton} text-xs text-tungsten cursor-pointer`}
               >
                 <Download size={14} aria-hidden="true" />
-                Save 1200×675 PNG Ticket
+                {t('results.exportTicket')}
               </button>
             )}
           </div>

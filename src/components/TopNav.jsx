@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Moon, Search, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Moon, Search, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '../context/auth';
+import { useLanguage } from '../context/language';
 import { useTheme } from '../context/theme';
 
 // Bespoke 35mm film-gate aperture monogram (zero generic icon-in-circle).
@@ -49,9 +50,11 @@ export default function TopNav({
   soundEnabled = false,
   onToggleSound = null,
   onOpenCmdK = null,
+  onOpenSettings = null,
   onSelectTab, // ('vault' | 'calibrate' | 'party' | 'archive' | 'friends') => void
 }) {
   const { user, friendsData, setAuthModalOpen } = useAuth();
+  const { lang, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const reduced = useReducedMotion();
 
@@ -59,10 +62,10 @@ export default function TopNav({
   const incomingCount = friendsData?.incomingRequests?.length || 0;
 
   const navItems = [
-    { id: 'vault', label: 'Vault' },
-    { id: 'calibrate', label: 'Calibrate' },
-    { id: 'party', label: 'Watch Party' },
-    { id: 'archive', label: 'Archive', count: archiveCount > 0 ? archiveCount : null },
+    { id: 'vault', label: t('nav.vault') },
+    { id: 'calibrate', label: t('nav.calibrate') },
+    { id: 'party', label: t('nav.party') },
+    { id: 'archive', label: t('nav.archive'), count: archiveCount > 0 ? archiveCount : null },
   ];
 
   const headerTone = isVault
@@ -113,7 +116,7 @@ export default function TopNav({
                   isVault ? 'text-stone-500' : 'text-stone-500 dark:text-stone-500'
                 }`}
               >
-                {catalogCount.toLocaleString()} Films
+                {t('nav.filmsCount', { count: catalogCount.toLocaleString() })}
               </span>
             </div>
           ) : null}
@@ -173,7 +176,7 @@ export default function TopNav({
               }`}
             >
               <Search size={12} aria-hidden="true" className="opacity-75" />
-              <span className="hidden sm:inline text-[11px]">Search</span>
+              <span className="hidden sm:inline text-[11px]">{t('nav.search')}</span>
               <kbd className="font-mono text-[10px] opacity-65">⌘K</kbd>
             </button>
           )}
@@ -211,6 +214,21 @@ export default function TopNav({
               className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${mutedTone}`}
             >
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          )}
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label={t('nav.settings')}
+              title={`${t('nav.settings')} (${lang.toUpperCase()})`}
+              className={`inline-flex h-8 items-center gap-1 rounded-md px-1.5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${mutedTone}`}
+            >
+              <Settings size={15} />
+              <span className="hidden lg:inline font-mono text-[10px] uppercase tracking-[0.1em]">
+                {lang}
+              </span>
             </button>
           )}
 
@@ -256,7 +274,7 @@ export default function TopNav({
             ) : (
               <>
                 <span className="h-1.5 w-1.5 rounded-full bg-[#B86426] dark:bg-[#E59A4D] transition-transform group-hover:scale-125" />
-                <span>Sign in</span>
+                <span>{t('nav.signIn')}</span>
               </>
             )}
           </button>
