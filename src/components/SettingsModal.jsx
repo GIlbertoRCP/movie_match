@@ -4,6 +4,8 @@ import {
   Check,
   Download,
   Globe,
+  KeyRound,
+  Loader2,
   LogOut,
   Moon,
   RotateCcw,
@@ -19,7 +21,7 @@ import { useTheme } from '../context/theme';
 import { useAuth } from '../context/auth';
 import { SUPPORTED_REGIONS } from '../api/soloApi';
 import { cinemaAudio } from '../utils/cinemaFx';
-import { mutedText, secondaryButton, tungstenButton } from './ui';
+import { inputClass, mutedText, secondaryButton, tungstenButton } from './ui';
 
 function ToggleSwitch({ checked, onChange, label }) {
   return (
@@ -59,13 +61,64 @@ export default function SettingsModal({
 }) {
   const { lang, setLang, t, languages } = useLanguage();
   const { theme, setTheme } = useTheme();
-  const { user, logout, setAuthModalOpen } = useAuth();
+  const { user, logout, syncProfile, changePassword, setAuthModalOpen } = useAuth();
   const reduced = useReducedMotion();
   const [activeTab, setActiveTab] = useState(initialTab);
 
+  // Profile & password management state
+  const [editName, setEditName] = useState(user?.name || '');
+  const [editHandle, setEditHandle] = useState(user?.handle || '');
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMsg, setProfileMsg] = useState(null);
+
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwMsg, setPwMsg] = useState(null);
+
   useEffect(() => {
-    if (open) setActiveTab(initialTab);
-  }, [open, initialTab]);
+    if (open) {
+      setActiveTab(initialTab);
+      setEditName(user?.name || '');
+      setEditHandle(user?.handle || '');
+      setProfileMsg(null);
+      setCurPw('');
+      setNewPw('');
+      setPwMsg(null);
+    }
+  }, [open, initialTab, user?.name, user?.handle]);
+
+  async function handleSaveProfile(e) {
+    e.preventDefault();
+    if (!user || profileBusy) return;
+    setProfileBusy(true);
+    setProfileMsg(null);
+    try {
+      await syncProfile({ name: editName.trim(), handle: editHandle.trim() });
+      setProfileMsg({ ok: true, text: 'Profile updated.' });
+    } catch (err) {
+      setProfileMsg({ ok: false, text: err.message || 'Could not update profile.' });
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    if (!user || pwBusy) return;
+    setPwBusy(true);
+    setPwMsg(null);
+    try {
+      await changePassword({ currentPassword: curPw, newPassword: newPw });
+      setCurPw('');
+      setNewPw('');
+      setPwMsg({ ok: true, text: 'Password updated securely.' });
+    } catch (err) {
+      setPwMsg({ ok: false, text: err.message || 'Could not update password.' });
+    } finally {
+      setPwBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!open) return undefined;
@@ -373,6 +426,104 @@ export default function SettingsModal({
                   </div>
                 )}
               </section>
+
+              {user && (
+                <section className="space-y-4 border-t border-[#EAE4D9] pt-5 dark:border-[#2A2622]">
+                  {/* Edit Display Name & @handle */}
+                  <form onSubmit={handleSaveProfile} className="space-y-2.5">
+                    <p className="text-xs font-medium uppercase tracking-[0.12em] text-stone-600 dark:text-stone-400">
+                      Profile Identity
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        required
+                        maxLength={40}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        placeholder="Display name"
+                        className={`${inputClass} py-1.5 text-xs`}
+                      />
+                      <input
+                        type="text"
+                        required
+                        maxLength={21}
+                        value={editHandle}
+                        onChange={(e) => setEditHandle(e.target.value)}
+                        placeholder="@handle"
+                        className={`${inputClass} py-1.5 text-xs font-mono`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      {profileMsg ? (
+                        <span className={`text-xs ${profileMsg.ok ? 'text-tungsten' : 'text-red-500'}`}>
+                          {profileMsg.text}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="submit"
+                        disabled={profileBusy}
+                        className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                      >
+                        {profileBusy && <Loader2 size={12} className="animate-spin" />}
+                        Save profile
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Change Password */}
+                  <form
+                    onSubmit={handleChangePassword}
+                    className="space-y-2.5 border-t border-[#EAE4D9]/70 pt-4 dark:border-[#2A2622]/70"
+                  >
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.12em] text-stone-600 dark:text-stone-400">
+                      <KeyRound size={12} className="text-tungsten" aria-hidden="true" />
+                      Change Password
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        value={curPw}
+                        onChange={(e) => setCurPw(e.target.value)}
+                        placeholder="Current password"
+                        className={`${inputClass} py-1.5 text-xs`}
+                      />
+                      <input
+                        type="password"
+                        required
+                        minLength={8}
+                        maxLength={128}
+                        autoComplete="new-password"
+                        value={newPw}
+                        onChange={(e) => setNewPw(e.target.value)}
+                        placeholder="New password (8+ chars)"
+                        className={`${inputClass} py-1.5 text-xs`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      {pwMsg ? (
+                        <span className={`text-xs ${pwMsg.ok ? 'text-tungsten' : 'text-red-500'}`}>
+                          {pwMsg.text}
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="submit"
+                        disabled={pwBusy || !curPw || newPw.length < 8}
+                        className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                      >
+                        {pwBusy && <Loader2 size={12} className="animate-spin" />}
+                        Update password
+                      </button>
+                    </div>
+                  </form>
+                </section>
+              )}
 
               {onToggleDiaryPrior && (
                 <section className="flex items-center justify-between gap-4 border-t border-[#EAE4D9] pt-5 dark:border-[#2A2622]">

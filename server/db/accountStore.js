@@ -326,6 +326,16 @@ function createFileAccountStore({ filePath = DEFAULT_ACCOUNTS_FILE } = {}) {
       return updated;
     },
 
+    async updatePasswordHash(userId, passwordHash) {
+      await init();
+      const existing = users.get(userId);
+      if (!existing) return null;
+      const updated = { ...existing, passwordHash, updatedAt: new Date().toISOString() };
+      users.set(userId, updated);
+      await persist();
+      return updated;
+    },
+
     async searchUsers(query, excludeUserId, limit = 8) {
       await init();
       const q = String(query || '').trim().toLowerCase().replace(/^@+/, '');
@@ -610,6 +620,15 @@ function createPostgresAccountStore({ databaseUrl }) {
       const { rows } = await pool.query(
         'UPDATE mm_users SET name = $2, handle = $3, data = $4::jsonb, updated_at = NOW() WHERE id = $1 RETURNING *',
         [userId, nextName, nextHandle, JSON.stringify(nextData)]
+      );
+      return mapRow(rows[0]);
+    },
+
+    async updatePasswordHash(userId, passwordHash) {
+      await init();
+      const { rows } = await pool.query(
+        'UPDATE mm_users SET password_hash = $2, updated_at = NOW() WHERE id = $1 RETURNING *',
+        [userId, passwordHash]
       );
       return mapRow(rows[0]);
     },

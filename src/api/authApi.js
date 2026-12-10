@@ -71,6 +71,13 @@ export function logoutApi() {
   return authRequest('/auth/logout', { method: 'POST' });
 }
 
+export function changePasswordApi({ currentPassword, newPassword }) {
+  return authRequest('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
 export function patchProfileApi(patch) {
   return authRequest('/auth/profile', {
     method: 'PATCH',

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthContext } from './auth';
 import {
+  changePasswordApi,
   fetchAuthConfig,
   fetchCurrentUser,
   fetchFriendQuickOverlapApi,
@@ -125,6 +126,17 @@ export function AuthProvider({ children }) {
     setFriendsData(EMPTY_FRIENDS);
   }, []);
 
+  const changePassword = useCallback(
+    async ({ currentPassword, newPassword }) => {
+      const res = await changePasswordApi({ currentPassword, newPassword });
+      writeAuthToken(res.token);
+      setToken(res.token);
+      setUser(res.user);
+      return res.user;
+    },
+    []
+  );
+
   const syncProfile = useCallback(async (patch) => {
     if (!readAuthToken()) return null;
     try {
@@ -181,6 +193,7 @@ export function AuthProvider({ children }) {
       login,
       signOut,
       logout: signOut,
+      changePassword,
       syncProfile,
       refreshFriends,
       searchUsers: searchUsersApi,
@@ -199,6 +212,7 @@ export function AuthProvider({ children }) {
       register,
       login,
       signOut,
+      changePassword,
       syncProfile,
       refreshFriends,
       sendFriendRequest,

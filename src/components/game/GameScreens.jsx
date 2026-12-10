@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, RotateCcw, Users, WifiOff } from 'lucide-react';
 import { useGame, roomCodeFromUrl, tvCodeFromUrl, partyCodeFromUrl } from '../../game/useGame';
@@ -39,24 +39,29 @@ import {
 import HomeScreen from '../HomeScreen';
 import PairwiseRound from '../PairwiseRound';
 import MatchBreakdown from '../MatchBreakdown';
-import BracketMode from '../BracketMode';
 import ProjectorReveal from '../ProjectorReveal';
 import CinemaLanding from '../CinemaLanding';
-import CommandPalette from '../CommandPalette';
-import AsyncPartyView from '../AsyncPartyView';
-import BigScreenTV from '../BigScreenTV';
-import AuthModal from '../AuthModal';
-import SettingsModal from '../SettingsModal';
-import FriendsHub from '../FriendsHub';
 import InviteToast from '../InviteToast';
 import GroupChemistryCard from '../GroupChemistryCard';
 import ThemeToggle from '../ThemeToggle';
 import { cinemaAudio } from '../../utils/cinemaFx';
 import { exportScreeningTicketPNG } from '../../utils/exportTicket';
-import Lobby from './Lobby';
-import GroupShowdown from './GroupShowdown';
-import Results from './Results';
 import { primaryButton, secondaryButton, quietButton, tagChip, mutedText } from '../ui';
+
+const BracketMode = lazy(() => import('../BracketMode'));
+const CommandPalette = lazy(() => import('../CommandPalette'));
+const AsyncPartyView = lazy(() => import('../AsyncPartyView'));
+const BigScreenTV = lazy(() => import('../BigScreenTV'));
+const AuthModal = lazy(() => import('../AuthModal'));
+const SettingsModal = lazy(() => import('../SettingsModal'));
+const FriendsHub = lazy(() => import('../FriendsHub'));
+const Lobby = lazy(() => import('./Lobby'));
+const GroupShowdown = lazy(() => import('./GroupShowdown'));
+const Results = lazy(() => import('./Results'));
+
+function LazyFallback() {
+  return <div className="min-h-dvh ambient-bg" aria-busy="true" />;
+}
 
 function ReconnectingBanner() {
   return (
@@ -889,7 +894,7 @@ export default function GameScreens() {
   }, []);
 
   const paletteOverlay = (
-    <>
+    <Suspense fallback={null}>
       <AnimatePresence>
         {cmdkOpen && (
           <CommandPalette
@@ -940,7 +945,7 @@ export default function GameScreens() {
           />
         )}
       </AnimatePresence>
-    </>
+    </Suspense>
   );
 
   const handleCreateAsyncParty = useCallback(
@@ -969,13 +974,17 @@ export default function GameScreens() {
 
   // --- Big-Screen Living-Room TV Spectator Mode (?tv=CODE) ---
   if (tvCode) {
-    return <BigScreenTV code={tvCode} onExit={handleExitPartyOrTv} />;
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <BigScreenTV code={tvCode} onExit={handleExitPartyOrTv} />
+      </Suspense>
+    );
   }
 
   // --- Async 48h Watch Party Link (?party=CODE) ---
   if (partyCode) {
     return (
-      <>
+      <Suspense fallback={<LazyFallback />}>
         <AsyncPartyView
           code={partyCode}
           savedIds={savedIds}
@@ -984,7 +993,7 @@ export default function GameScreens() {
           onExit={handleExitPartyOrTv}
         />
         {paletteOverlay}
-      </>
+      </Suspense>
     );
   }
 
@@ -1028,7 +1037,9 @@ export default function GameScreens() {
         style={{ top: viewport.top, height: viewport.height }}
       >
         {!connected && <ReconnectingBanner />}
-        <div className="min-h-0 flex-1 overflow-y-auto">{screen}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={<LazyFallback />}>{screen}</Suspense>
+        </div>
       </div>
     );
   }
@@ -1041,26 +1052,28 @@ export default function GameScreens() {
   // --- Cinema Showdown 8-Film Bracket ---
   if (bracket?.films?.length >= 4) {
     return (
-      <BracketMode
-        films={bracket.films}
-        poolSize={bracket.poolSize}
-        region={region}
-        savedIds={savedIds}
-        onToggleSave={handleToggleSave}
-        onFetchDoubleFeature={handleFetchDoubleFeature}
-        onComplete={handleBracketComplete}
-        onRestart={() => {
-          if (bracket.customWatchlistIds) {
-            handleStartSavedBracket(bracket.customWatchlistIds);
-          } else {
-            handleStartBracket();
-          }
-        }}
-        onLeave={() => {
-          setBracket(null);
-          setSoloError(null);
-        }}
-      />
+      <Suspense fallback={<LazyFallback />}>
+        <BracketMode
+          films={bracket.films}
+          poolSize={bracket.poolSize}
+          region={region}
+          savedIds={savedIds}
+          onToggleSave={handleToggleSave}
+          onFetchDoubleFeature={handleFetchDoubleFeature}
+          onComplete={handleBracketComplete}
+          onRestart={() => {
+            if (bracket.customWatchlistIds) {
+              handleStartSavedBracket(bracket.customWatchlistIds);
+            } else {
+              handleStartBracket();
+            }
+          }}
+          onLeave={() => {
+            setBracket(null);
+            setSoloError(null);
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -1268,7 +1281,7 @@ export default function GameScreens() {
   // --- Dedicated Friends & Cinema Blend Tab ---
   if (friendsOpen && !solo && !bracket) {
     return (
-      <>
+      <Suspense fallback={<LazyFallback />}>
         <FriendsHub
           meta={meta}
           filters={filters}
@@ -1310,7 +1323,7 @@ export default function GameScreens() {
           soloStarting={soloBusy}
         />
         {paletteOverlay}
-      </>
+      </Suspense>
     );
   }
 

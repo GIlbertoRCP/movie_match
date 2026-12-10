@@ -283,6 +283,26 @@ export function createAuthRouter({
     res.json({ ok: true });
   });
 
+  // Change password (requires verified current password + strong new password).
+  router.post('/auth/change-password', requireAuth, async (req, res) => {
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'bad_request', message: 'Current and new passwords are required.' });
+    }
+    const valid = await verifyPassword(currentPassword, req.user.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Current password is incorrect.' });
+    }
+    const pwCheck = validatePasswordStrength(newPassword);
+    if (!pwCheck.ok) {
+      return res.status(400).json({ error: 'weak_password', message: pwCheck.message });
+    }
+    const nextHash = await hashPassword(newPassword);
+    const updated = await accountStore.updatePasswordHash(req.user.id, nextHash);
+    return issueAuthResponse(res, updated);
+  });
+
   // Cloud Screening Room sync + editable @handle & display name + rolling Taste Vector update.
   router.patch('/auth/profile', requireAuth, async (req, res) => {
     try {

@@ -123,6 +123,26 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
     expect(handleLogin.status).toBe(200);
     expect(handleLogin.data.user.id).toBe(aLogin.data.user.id);
 
+    // Change password requires correct current password and updates scrypt hash
+    const badChange = await api('/api/auth/change-password', {
+      method: 'POST',
+      token: aLogin.data.token,
+      body: { currentPassword: 'WrongPassword1', newPassword: 'NewCinemaPassword99!' },
+    });
+    expect(badChange.status).toBe(401);
+
+    const okChange = await api('/api/auth/change-password', {
+      method: 'POST',
+      token: aLogin.data.token,
+      body: { currentPassword: 'CinemaPassword2026!', newPassword: 'NewCinemaPassword99!' },
+    });
+    expect(okChange.status).toBe(200);
+    const relogin = await api('/api/auth/login', {
+      method: 'POST',
+      body: { identifier: 'gilberto@test.local', password: 'NewCinemaPassword99!' },
+    });
+    expect(relogin.status).toBe(200);
+
     // Register User B with overlapping saved movie (Arrival) & loved diary film
     const bLogin = await api('/api/auth/register', {
       method: 'POST',
