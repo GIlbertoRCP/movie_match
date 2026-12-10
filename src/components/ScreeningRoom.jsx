@@ -16,20 +16,13 @@ import {
   Trash2,
   Trophy,
   Upload,
-  Users,
   X,
 } from 'lucide-react';
 import { searchCatalog } from '../api/soloApi';
 import { useAuth } from '../context/auth';
+import { useLanguage } from '../context/language';
 import TasteFingerprint from './TasteFingerprint';
-import FriendsHub from './FriendsHub';
 import { quietButton, secondaryButton, tagChip, tungstenButton, mutedText } from './ui';
-
-const RATINGS = [
-  { id: 'loved', label: 'Loved', icon: Heart },
-  { id: 'liked', label: 'Liked', icon: ThumbsUp },
-  { id: 'meh', label: 'Meh', icon: Meh },
-];
 
 function formatShortDate(iso) {
   try {
@@ -57,16 +50,21 @@ export default function ScreeningRoom({
   onClearProgrammes,
   onStartSavedList,
   onStartSavedBracket,
-  onInviteFriendToNewRoom = null,
-  onQuickOverlapResults = null,
   onExportBackup,
   onImportBackup,
   busy = false,
   onClose,
 }) {
-  const { user, friendsData } = useAuth();
+  const { user } = useAuth();
+  const { t } = useLanguage();
   const [tab, setTab] = useState(
-    initialTab || (savedMovies.length > 0 ? 'saved' : diary.length > 0 ? 'diary' : 'friends')
+    initialTab && ['saved', 'diary', 'programmes'].includes(initialTab)
+      ? initialTab
+      : savedMovies.length > 0
+        ? 'saved'
+        : diary.length > 0
+          ? 'diary'
+          : 'programmes'
   );
   const [copiedSaved, setCopiedSaved] = useState(false);
   const [logQuery, setLogQuery] = useState('');
@@ -136,12 +134,16 @@ export default function ScreeningRoom({
     event.target.value = '';
   }
 
-  const friendsCount = (friendsData?.friends?.length || 0) + (friendsData?.incomingRequests?.length || 0);
+  const ratings = [
+    { id: 'loved', label: t('archive.loved'), icon: Heart },
+    { id: 'liked', label: t('archive.liked'), icon: ThumbsUp },
+    { id: 'meh', label: t('archive.meh'), icon: Meh },
+  ];
+
   const tabs = [
-    { id: 'saved', label: 'Saved', count: savedMovies.length, icon: Bookmark },
-    { id: 'diary', label: 'Watch Diary', count: diary.length, icon: BookOpen },
-    { id: 'programmes', label: 'Programmes', count: programmes.length, icon: History },
-    { id: 'friends', label: 'Friends', count: friendsCount, icon: Users },
+    { id: 'saved', label: t('archive.tabSaved'), count: savedMovies.length, icon: Bookmark },
+    { id: 'diary', label: t('archive.tabDiary'), count: diary.length, icon: BookOpen },
+    { id: 'programmes', label: t('archive.tabProgrammes'), count: programmes.length, icon: History },
   ];
 
   const lovedCount = diary.filter((d) => d.rating === 'loved').length;
@@ -166,13 +168,15 @@ export default function ScreeningRoom({
         <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-4 border-b border-[#EAE4D9] dark:border-[#2A2622]">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
-              {user ? `Cloud Synced · @${user.handle}` : 'Personal Archive · Stored Locally'}
+              {user
+                ? t('archive.syncedEyebrow', { handle: user.handle })
+                : t('archive.localEyebrow')}
             </p>
             <h2
               id="screening-room-title"
               className="mt-0.5 font-serif text-2xl sm:text-3xl text-stone-900 dark:text-stone-50"
             >
-              Your Screening Room
+              {t('archive.title')}
             </h2>
           </div>
           <button
@@ -223,10 +227,10 @@ export default function ScreeningRoom({
               {savedMovies.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
                   <p className="font-serif text-xl text-stone-900 dark:text-stone-50">
-                    Nothing saved yet
+                    {t('archive.emptySavedTitle')}
                   </p>
                   <p className={`text-xs max-w-sm mx-auto ${mutedText}`}>
-                    Save recommendations from any calibration or Showdown to build your tonight-ready queue.
+                    {t('archive.emptySavedBody')}
                   </p>
                 </div>
               ) : (
@@ -238,7 +242,7 @@ export default function ScreeningRoom({
                       className={`${quietButton} text-xs cursor-pointer`}
                     >
                       {copiedSaved ? <Check size={13} /> : <Copy size={13} />}
-                      {copiedSaved ? 'Copied list' : 'Copy titles'}
+                      {copiedSaved ? t('archive.copiedList') : t('archive.copyTitles')}
                     </button>
                     <div className="flex flex-wrap items-center gap-2">
                       {savedMovies.length >= 2 && onStartSavedList && (
@@ -252,7 +256,7 @@ export default function ScreeningRoom({
                           className={`${secondaryButton} px-3.5 py-1.5 text-xs cursor-pointer`}
                         >
                           <Sparkles size={13} />
-                          Calibrate saved ({savedMovies.length})
+                          {t('archive.calibrateSaved', { count: savedMovies.length })}
                         </button>
                       )}
                       {savedMovies.length >= 4 && onStartSavedBracket && (
@@ -266,7 +270,7 @@ export default function ScreeningRoom({
                           className={`${tungstenButton} px-3.5 py-1.5 text-xs cursor-pointer`}
                         >
                           <Trophy size={13} />
-                          Showdown bracket
+                          {t('archive.showdownBracket')}
                         </button>
                       )}
                     </div>
@@ -322,12 +326,12 @@ export default function ScreeningRoom({
                   />
                   <span>
                     <strong className="font-medium text-stone-900 dark:text-stone-100">
-                      Use Loved films as a gentle taste prior
+                      {t('archive.diaryPriorTitle')}
                     </strong>
                     <span className={`block mt-0.5 ${mutedText}`}>
                       {lovedCount > 0
-                        ? `Nudges new calibrations slightly toward your ${lovedCount} loved ${lovedCount === 1 ? 'film' : 'films'}.`
-                        : 'Rate films you loved below to subtly personalize future calibrations.'}
+                        ? t('archive.diaryPriorActive', { count: lovedCount })
+                        : t('archive.diaryPriorEmpty')}
                     </span>
                   </span>
                 </label>
@@ -337,7 +341,7 @@ export default function ScreeningRoom({
                     onClick={onClearSeen}
                     className={`${quietButton} shrink-0 text-xs cursor-pointer`}
                   >
-                    Reset {seenCount} seen
+                    {t('archive.resetSeen', { count: seenCount })}
                   </button>
                 )}
               </div>
@@ -354,7 +358,7 @@ export default function ScreeningRoom({
                     type="text"
                     value={logQuery}
                     onChange={(e) => setLogQuery(e.target.value)}
-                    placeholder="Log a film you’ve seen to your diary…"
+                    placeholder={t('archive.logPlaceholder')}
                     aria-label="Log a film to Watch Diary"
                     className="w-full rounded-xl border border-[#DFD8CA] bg-[#FBF9F5] pl-8 pr-3 py-2 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B86426] dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-100"
                   />
@@ -384,7 +388,7 @@ export default function ScreeningRoom({
                               </span>
                             </div>
                             <span className="inline-flex items-center gap-1 text-[11px] text-tungsten shrink-0">
-                              <Plus size={12} /> Log Loved
+                              <Plus size={12} /> {t('archive.logLoved')}
                             </span>
                           </button>
                         </li>
@@ -397,10 +401,10 @@ export default function ScreeningRoom({
               {diary.length === 0 ? (
                 <div className="py-8 text-center space-y-1.5">
                   <p className="font-serif text-xl text-stone-900 dark:text-stone-50">
-                    Your Watch Diary is empty
+                    {t('archive.emptyDiaryTitle')}
                   </p>
                   <p className={`text-xs max-w-sm mx-auto ${mutedText}`}>
-                    Mark any film &ldquo;Seen&rdquo; on results—or search above—to record your reaction and keep it out of future suggestions.
+                    {t('archive.emptyDiaryBody')}
                   </p>
                 </div>
               ) : (
@@ -429,7 +433,7 @@ export default function ScreeningRoom({
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
-                        {RATINGS.map((r) => {
+                        {ratings.map((r) => {
                           const Icon = r.icon;
                           const active = entry.rating === r.id;
                           return (
@@ -470,10 +474,10 @@ export default function ScreeningRoom({
               {programmes.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
                   <p className="font-serif text-xl text-stone-900 dark:text-stone-50">
-                    No past programmes yet
+                    {t('archive.emptyProgTitle')}
                   </p>
                   <p className={`text-xs max-w-sm mx-auto ${mutedText}`}>
-                    Every completed calibration or Cinema Showdown is archived here alongside its Taste Fingerprint stamp.
+                    {t('archive.emptyProgBody')}
                   </p>
                 </div>
               ) : (
@@ -484,7 +488,7 @@ export default function ScreeningRoom({
                       onClick={onClearProgrammes}
                       className={`${quietButton} text-xs cursor-pointer`}
                     >
-                      Clear archive
+                      {t('archive.clearArchive')}
                     </button>
                   </div>
                   {programmes.map((prog) => (
@@ -496,8 +500,8 @@ export default function ScreeningRoom({
                         <div className="flex items-center gap-2 text-[11px]">
                           <span className={tagChip}>
                             {prog.mode === 'bracket'
-                              ? 'Showdown Champion'
-                              : `${prog.rounds || 6}-Round Programme`}
+                              ? t('archive.showdownChampion')
+                              : t('archive.roundProgramme', { rounds: prog.rounds || 6 })}
                           </span>
                           <span className={mutedText}>{formatShortDate(prog.date)}</span>
                         </div>
@@ -535,22 +539,12 @@ export default function ScreeningRoom({
               )}
             </>
           )}
-          {/* FRIENDS & CHEMISTRY HUB */}
-          {tab === 'friends' && (
-            <FriendsHub
-              onInviteFriendToNewRoom={onInviteFriendToNewRoom}
-              onStartSharedWatchlist={onStartSavedList}
-              onStartSharedBracket={onStartSavedBracket}
-              onQuickOverlapResults={onQuickOverlapResults}
-              onCloseDrawer={onClose}
-            />
-          )}
         </div>
 
         {/* Footer: Portable JSON Backup / Restore */}
         <div className="ticket-tear flex flex-wrap items-center justify-between gap-2 bg-[#FAF6EE]/80 px-6 py-3.5 text-xs dark:bg-[#141210]/90">
           <span className={mutedText}>
-            {importNotice || 'Zero-login privacy: all lists stay in your browser.'}
+            {importNotice || t('archive.privacyNote')}
           </span>
           <div className="flex items-center gap-1.5">
             <button
@@ -559,7 +553,7 @@ export default function ScreeningRoom({
               className={`${quietButton} text-xs cursor-pointer`}
             >
               <Download size={13} aria-hidden="true" />
-              Export JSON
+              {t('archive.exportJson')}
             </button>
             <button
               type="button"
@@ -567,7 +561,7 @@ export default function ScreeningRoom({
               className={`${quietButton} text-xs cursor-pointer`}
             >
               <Upload size={13} aria-hidden="true" />
-              Import
+              {t('archive.importJson')}
             </button>
             <input
               ref={importRef}

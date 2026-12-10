@@ -17,13 +17,8 @@ import ThemeToggle from './ThemeToggle';
 import LobbyCard3D from './LobbyCard3D';
 import DoubleFeatureModal from './DoubleFeatureModal';
 import { fetchMovieTrailer, fetchMovieWatchLink } from '../api/soloApi';
+import { useLanguage } from '../context/language';
 import { primaryButton, quietButton, secondaryButton, tagChip, tungstenButton, mutedText } from './ui';
-
-const STAGE_META = {
-  4: { title: 'Quarterfinal', short: 'QF' },
-  2: { title: 'Semifinal', short: 'SF' },
-  1: { title: 'Championship Final', short: 'Final' },
-};
 
 // Reconstructs full tournament state cleanly from initial seeds + chronological winner history.
 // Makes Undo trivial, deterministic, and bug-free across QF -> SF -> Final!
@@ -120,6 +115,7 @@ export default function BracketMode({
   const [dfState, setDfState] = useState(null); // { open, loading, pairing, error }
   const [reportedDone, setReportedDone] = useState(false);
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
 
   // Reset if a fresh bracket is loaded.
   const seedKey = films.map((f) => f.id).join('-');
@@ -246,7 +242,7 @@ export default function BracketMode({
         <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
           <button type="button" onClick={onLeave} className={`${quietButton} cursor-pointer`}>
             <ArrowLeft size={16} aria-hidden="true" />
-            Home
+            {t('bracket.home')}
           </button>
           <ThemeToggle />
         </header>
@@ -256,10 +252,10 @@ export default function BracketMode({
             <div className="text-center space-y-1.5">
               <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-tungsten">
                 <Trophy size={13} aria-hidden="true" />
-                Cinema Showdown Champion
+                {t('bracket.champEyebrow')}
               </p>
               <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
-                Tonight&apos;s reigning feature
+                {t('bracket.champTitle')}
               </h1>
             </div>
 
@@ -326,7 +322,7 @@ export default function BracketMode({
                         className={`${secondaryButton} px-3.5 py-2 text-xs cursor-pointer`}
                       >
                         {trailerOpen ? <X size={13} /> : <Play size={13} />}
-                        {trailerOpen ? 'Hide trailer' : 'Trailer'}
+                        {trailerOpen ? t('results.hideTrailer') : t('results.trailer')}
                       </button>
                       <button
                         type="button"
@@ -334,7 +330,7 @@ export default function BracketMode({
                         className={`${secondaryButton} px-3.5 py-2 text-xs cursor-pointer`}
                       >
                         <ExternalLink size={13} />
-                        Where to watch
+                        {t('bracket.whereToWatch')}
                       </button>
                       {onFetchDoubleFeature && (
                         <button
@@ -343,7 +339,7 @@ export default function BracketMode({
                           className={`${tungstenButton} px-3.5 py-2 text-xs cursor-pointer`}
                         >
                           <Film size={13} />
-                          Pair double feature
+                          {t('bracket.pairDoubleFeature')}
                         </button>
                       )}
                       {onToggleSave && (
@@ -353,7 +349,7 @@ export default function BracketMode({
                           className={`${secondaryButton} px-3.5 py-2 text-xs cursor-pointer`}
                         >
                           {savedIds.has(champ.id) ? <Check size={13} /> : <Bookmark size={13} />}
-                          {savedIds.has(champ.id) ? 'Saved' : 'Save'}
+                          {savedIds.has(champ.id) ? t('results.saved') : t('results.save')}
                         </button>
                       )}
                     </div>
@@ -428,7 +424,6 @@ export default function BracketMode({
     );
   }
 
-  const stageInfo = STAGE_META[state.stageSize] || STAGE_META[4];
   const pairKey = filmA && filmB ? `b-${state.matchNumber}-${filmA.id}-${filmB.id}` : 'empty';
 
   return (
@@ -457,7 +452,7 @@ export default function BracketMode({
       <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
         <button type="button" onClick={onLeave} className={`${quietButton} cursor-pointer`}>
           <ArrowLeft size={16} aria-hidden="true" />
-          Exit Showdown
+          {t('bracket.exit')}
         </button>
 
         <div className="flex flex-col items-center gap-1.5">
@@ -468,14 +463,14 @@ export default function BracketMode({
           />
           <p className={`text-xs ${mutedText}`}>
             <span className="font-medium text-tungsten">
-              {stageInfo.title}
+              {state.stageSize === 1 ? t('bracket.final') : state.stageSize === 2 ? t('bracket.sf') : t('bracket.qf')}
               {state.totalMatchesInStage > 1
-                ? ` ${state.matchIndex + 1} of ${state.totalMatchesInStage}`
+                ? ` ${state.matchIndex + 1} / ${state.totalMatchesInStage}`
                 : ''}
             </span>
             {' · '}
             <span className="font-serif tabular-nums">
-              Match {state.matchNumber}/{state.totalMatches}
+              {t('bracket.matchOf', { num: state.matchNumber, total: state.totalMatches })}
             </span>
             {poolSize ? (
               <span className="hidden sm:inline"> · Seeded from {poolSize.toLocaleString()} films</span>

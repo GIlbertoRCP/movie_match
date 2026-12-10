@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Cloud, Loader2, Sparkles, UserPlus, Users, X } from 'lucide-react';
 import { useAuth } from '../context/auth';
+import { useLanguage } from '../context/language';
 import { inputClass, secondaryButton, tungstenButton, mutedText } from './ui';
 
 const DEV_PRESETS = [
@@ -16,6 +17,7 @@ const DEV_PRESETS = [
 // can be tested immediately in two browser tabs.
 export default function AuthModal({ open, onClose, getLocalMigrationData }) {
   const { authConfig, signInWithGoogle, signInDev } = useAuth();
+  const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [devName, setDevName] = useState('');
@@ -134,10 +136,10 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
           <div>
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
               <Sparkles size={12} aria-hidden="true" />
-              Screening Room Account
+              {t('auth.eyebrow')}
             </p>
             <h2 id="auth-modal-title" className="mt-0.5 font-serif text-3xl text-stone-900 dark:text-stone-50">
-              Sync your taste &amp; add friends
+              {t('auth.title')}
             </h2>
           </div>
           <button
@@ -153,15 +155,15 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
         <ul className="space-y-2 text-xs text-stone-700 dark:text-stone-300">
           <li className="flex items-center gap-2">
             <Cloud size={14} className="text-tungsten shrink-0" aria-hidden="true" />
-            Sync Saved Lists, Watch Diary &amp; Past Programmes across devices
+            {t('auth.perkSync')}
           </li>
           <li className="flex items-center gap-2">
             <UserPlus size={14} className="text-tungsten shrink-0" aria-hidden="true" />
-            Add friends by <code className="font-mono">@handle</code> &amp; see instant Taste Chemistry
+            {t('auth.perkFriends')}
           </li>
           <li className="flex items-center gap-2">
             <Users size={14} className="text-tungsten shrink-0" aria-hidden="true" />
-            Send 1-click live Watch Party invites — no more typing room codes
+            {t('auth.perkInvites')}
           </li>
         </ul>
 
@@ -172,7 +174,7 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
             {busy && (
               <p className={`inline-flex items-center gap-1.5 text-xs ${mutedText}`}>
                 <Loader2 size={13} className="animate-spin motion-reduce:animate-none" />
-                Signing in &amp; syncing your Screening Room…
+                {t('auth.signingIn')}
               </p>
             )}
           </div>
@@ -180,10 +182,10 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
           <div className="ticket-tear pt-4 space-y-3.5">
             <div className="space-y-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-tungsten">
-                Local Dev Quick-Sign-In
+                {t('auth.devEyebrow')}
               </p>
               <p className={`text-xs ${mutedText}`}>
-                Set <code className="font-mono">GOOGLE_CLIENT_ID</code> in <code className="font-mono">server/.env</code> for production Google OAuth. Locally, pick a test account (or open a second tab as Maya!) to test friends &amp; live invites right now:
+                {t('auth.devHint')}
               </p>
             </div>
 
@@ -207,7 +209,7 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
                 type="text"
                 value={devName}
                 onChange={(e) => setDevName(e.target.value)}
-                placeholder="Custom name"
+                placeholder={t('auth.customName')}
                 className={`${inputClass} py-2 text-xs`}
               />
               <input
@@ -223,7 +225,7 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
                 className={`${tungstenButton} shrink-0 px-3.5 py-2 text-xs cursor-pointer`}
               >
                 {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-                Go
+                {t('auth.goBtn')}
               </button>
             </form>
           </div>
@@ -240,7 +242,7 @@ export default function AuthModal({ open, onClose, getLocalMigrationData }) {
         )}
 
         <p className={`text-center text-[11px] ${mutedText}`}>
-          Your existing local Saved List &amp; Watch Diary merge automatically on sign-in.
+          {t('auth.mergeNote')}
         </p>
       </motion.div>
     </div>
