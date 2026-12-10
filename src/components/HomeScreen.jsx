@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
@@ -11,7 +11,6 @@ import {
 import TopNav from './TopNav';
 import ContextBar from './ContextBar';
 import FormatStage3D from './FormatStage3D';
-import ScreeningRoom from './ScreeningRoom';
 import TasteFingerprint from './TasteFingerprint';
 import { useGame } from '../game/useGame';
 import { useAuth } from '../context/auth';
@@ -138,44 +137,25 @@ export default function HomeScreen({
   onChangeFormat = null,
   seedMovie = null,
   onSelectSeedMovie = null,
-  initialRoomDrawerOpen = false,
-  initialDrawerTab = null,
   onOpenStage = null,
   onOpenFriends = null,
+  onOpenArchive = null,
   onOpenCmdK = null,
   onOpenSettings = null,
   soundEnabled = false,
   onToggleSound = null,
   onStartSolo,
   onStartBracket,
-  onStartSavedList,
-  onStartSavedBracket,
-  onInviteFriendToNewRoom = null,
-  onQuickOverlapResults = null,
   soloStarting,
   soloError,
   savedMovies = [],
-  onRemoveSaved,
   diary = [],
-  useDiaryPrior = true,
-  onToggleDiaryPrior,
-  onRateDiaryEntry,
-  onRemoveDiaryEntry,
-  onAddDiaryMovie,
   programmes = [],
-  onClearProgrammes,
-  onExportBackup,
-  onImportBackup,
-  seenCount = 0,
-  onClearSeen,
 }) {
   const { notice } = useGame();
   const { user } = useAuth();
   const { t } = useLanguage();
   const reduced = useReducedMotion();
-
-  const [roomDrawerOpen, setRoomDrawerOpen] = useState(initialRoomDrawerOpen);
-  const [drawerTab, setDrawerTab] = useState(initialDrawerTab);
 
   const statusMsg = soloError ?? notice;
   const minPoolRequired = format === 'bracket' ? 4 : 2;
@@ -256,7 +236,7 @@ export default function HomeScreen({
       {/* Unified Architectural Cinema Masthead */}
       <TopNav
         surface="app"
-        activeTab={roomDrawerOpen ? 'archive' : 'calibrate'}
+        activeTab="calibrate"
         catalogCount={meta?.catalogCount || null}
         archiveCount={archiveCount}
         soundEnabled={soundEnabled}
@@ -264,16 +244,9 @@ export default function HomeScreen({
         onOpenCmdK={onOpenCmdK}
         onOpenSettings={onOpenSettings}
         onSelectTab={(tab) => {
-          if (tab === 'vault') {
-            onOpenStage?.();
-          } else if (tab === 'calibrate') {
-            setRoomDrawerOpen(false);
-          } else if (tab === 'friends' || tab === 'party') {
-            onOpenFriends?.();
-          } else if (tab === 'archive') {
-            setDrawerTab(null);
-            setRoomDrawerOpen(true);
-          }
+          if (tab === 'vault') onOpenStage?.();
+          else if (tab === 'friends' || tab === 'party') onOpenFriends?.();
+          else if (tab === 'archive') onOpenArchive?.();
         }}
       />
 
@@ -498,34 +471,6 @@ export default function HomeScreen({
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
         {t('desk.tmdbFooter')}
       </footer>
-
-      <AnimatePresence>
-        {roomDrawerOpen && (
-          <ScreeningRoom
-            initialTab={drawerTab}
-            savedMovies={savedMovies}
-            diary={diary}
-            seenCount={seenCount}
-            programmes={programmes}
-            useDiaryPrior={useDiaryPrior}
-            onToggleDiaryPrior={onToggleDiaryPrior}
-            onRemoveSaved={onRemoveSaved}
-            onRateDiaryEntry={onRateDiaryEntry}
-            onRemoveDiaryEntry={onRemoveDiaryEntry}
-            onAddDiaryMovie={onAddDiaryMovie}
-            onClearSeen={onClearSeen}
-            onClearProgrammes={onClearProgrammes}
-            onStartSavedList={onStartSavedList}
-            onStartSavedBracket={onStartSavedBracket}
-            onInviteFriendToNewRoom={onInviteFriendToNewRoom}
-            onQuickOverlapResults={onQuickOverlapResults}
-            onExportBackup={onExportBackup}
-            onImportBackup={onImportBackup}
-            busy={soloStarting}
-            onClose={() => setRoomDrawerOpen(false)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }

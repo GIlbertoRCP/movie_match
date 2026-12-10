@@ -55,6 +55,7 @@ const BigScreenTV = lazy(() => import('../BigScreenTV'));
 const AuthModal = lazy(() => import('../AuthModal'));
 const SettingsModal = lazy(() => import('../SettingsModal'));
 const FriendsHub = lazy(() => import('../FriendsHub'));
+const ArchiveHub = lazy(() => import('../ArchiveHub'));
 const Lobby = lazy(() => import('./Lobby'));
 const GroupShowdown = lazy(() => import('./GroupShowdown'));
 const Results = lazy(() => import('./Results'));
@@ -129,9 +130,8 @@ export default function GameScreens() {
   const [friendsOpen, setFriendsOpen] = useState(
     () => Boolean(roomCodeFromUrl()) || Boolean(addHandleFromUrl())
   );
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
-  const [openDrawerOnHome, setOpenDrawerOnHome] = useState(false);
-  const [drawerTabOnHome, setDrawerTabOnHome] = useState(null);
   const [quickOverlap, setQuickOverlap] = useState(null); // { friend, recommendations, chemistry }
   const hydratedUserIdRef = useRef(null);
 
@@ -824,24 +824,25 @@ export default function GameScreens() {
       }
       if (action === 'start_solo') {
         setFriendsOpen(false);
+        setArchiveOpen(false);
         handleStartSolo({
           moodPreset: opts.moodPreset,
           seedMovie: opts.seedMovie,
         });
       } else if (action === 'archive') {
         setFriendsOpen(false);
-        setDrawerTabOnHome(null);
-        setOpenDrawerOnHome(true);
+        setArchiveOpen(true);
       } else if (action === 'friends' || action === 'multiplayer') {
-        setOpenDrawerOnHome(false);
+        setArchiveOpen(false);
         setFriendsOpen(true);
       } else if (action === 'bracket') {
         setFriendsOpen(false);
+        setArchiveOpen(false);
         setFormat('bracket');
         handleStartBracket({ moodPreset: opts.moodPreset });
       } else {
         setFriendsOpen(false);
-        setOpenDrawerOnHome(false);
+        setArchiveOpen(false);
       }
     },
     [handleStartSolo, handleStartBracket]
@@ -850,35 +851,39 @@ export default function GameScreens() {
   const handleCmdKAction = useCallback(
     (actionId) => {
       setStageOpen(false);
-      setOpenDrawerOnHome(false);
       if (actionId === 'stage') {
         setSolo(null);
         setBracket(null);
         setFriendsOpen(false);
+        setArchiveOpen(false);
         setStageOpen(true);
       } else if (actionId === 'quick') {
         setFriendsOpen(false);
+        setArchiveOpen(false);
         setFormat('quick');
         setFilters((prev) => ({ ...prev, totalRounds: 6 }));
         handleStartSolo();
       } else if (actionId === 'deep') {
         setFriendsOpen(false);
+        setArchiveOpen(false);
         setFormat('deep');
         setFilters((prev) => ({ ...prev, totalRounds: 10 }));
         handleStartSolo();
       } else if (actionId === 'bracket') {
         setFriendsOpen(false);
+        setArchiveOpen(false);
         setFormat('bracket');
         handleStartBracket();
       } else if (actionId === 'friends' || actionId === 'multiplayer') {
         setSolo(null);
         setBracket(null);
+        setArchiveOpen(false);
         setFriendsOpen(true);
       } else if (actionId === 'screening_room') {
         setSolo(null);
         setBracket(null);
         setFriendsOpen(false);
-        setOpenDrawerOnHome(true);
+        setArchiveOpen(true);
       }
     },
     [handleStartSolo, handleStartBracket]
@@ -887,6 +892,7 @@ export default function GameScreens() {
   const handleCmdKSeedFilm = useCallback((movie) => {
     setStageOpen(false);
     setFriendsOpen(false);
+    setArchiveOpen(false);
     setSolo(null);
     setBracket(null);
     setSeedMovie(movie);
@@ -1278,6 +1284,48 @@ export default function GameScreens() {
     );
   }
 
+  // --- Dedicated Personal Cinematheque Archive Tab ---
+  if (archiveOpen && !solo && !bracket) {
+    return (
+      <Suspense fallback={<LazyFallback />}>
+        <ArchiveHub
+          meta={meta}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+          onOpenCmdK={() => setCmdkOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onNavigateTab={(tab) => {
+            setArchiveOpen(false);
+            if (tab === 'vault') setStageOpen(true);
+            else if (tab === 'friends') setFriendsOpen(true);
+            else if (tab === 'calibrate') {
+              setStageOpen(false);
+              setFriendsOpen(false);
+            }
+          }}
+          savedMovies={savedMovies}
+          diary={diary}
+          seenCount={seenIds.length}
+          programmes={programmes}
+          useDiaryPrior={useDiaryPrior}
+          onToggleDiaryPrior={handleToggleDiaryPrior}
+          onRemoveSaved={handleRemoveSaved}
+          onRateDiaryEntry={handleRateDiaryEntry}
+          onRemoveDiaryEntry={handleRemoveDiaryEntry}
+          onAddDiaryMovie={handleAddDiaryMovie}
+          onClearSeen={handleClearSeen}
+          onClearProgrammes={handleClearProgrammes}
+          onStartSavedList={handleStartSavedList}
+          onStartSavedBracket={handleStartSavedBracket}
+          onExportBackup={handleExportBackup}
+          onImportBackup={handleImportBackup}
+          busy={soloBusy}
+        />
+        {paletteOverlay}
+      </Suspense>
+    );
+  }
+
   // --- Dedicated Friends & Cinema Blend Tab ---
   if (friendsOpen && !solo && !bracket) {
     return (
@@ -1297,6 +1345,9 @@ export default function GameScreens() {
             } else if (tab === 'calibrate') {
               setFriendsOpen(false);
               setStageOpen(false);
+            } else if (tab === 'archive') {
+              setFriendsOpen(false);
+              setArchiveOpen(true);
             }
           }}
           onCreateAsyncParty={handleCreateAsyncParty}
@@ -1305,22 +1356,8 @@ export default function GameScreens() {
           savedMovies={savedMovies}
           savedIds={savedIds}
           onToggleSave={handleToggleSave}
-          onRemoveSaved={handleRemoveSaved}
           diary={diary}
-          useDiaryPrior={useDiaryPrior}
-          onToggleDiaryPrior={handleToggleDiaryPrior}
-          onRateDiaryEntry={handleRateDiaryEntry}
-          onRemoveDiaryEntry={handleRemoveDiaryEntry}
-          onAddDiaryMovie={handleAddDiaryMovie}
           programmes={programmes}
-          onClearProgrammes={handleClearProgrammes}
-          onStartSavedList={handleStartSavedList}
-          onStartSavedBracket={handleStartSavedBracket}
-          onExportBackup={handleExportBackup}
-          onImportBackup={handleImportBackup}
-          seenCount={seenIds.length}
-          onClearSeen={handleClearSeen}
-          soloStarting={soloBusy}
         />
         {paletteOverlay}
       </Suspense>
@@ -1363,36 +1400,20 @@ export default function GameScreens() {
         onChangeFormat={handleChangeFormat}
         seedMovie={seedMovie}
         onSelectSeedMovie={setSeedMovie}
-        initialRoomDrawerOpen={openDrawerOnHome}
-        initialDrawerTab={drawerTabOnHome}
         onOpenStage={() => setStageOpen(true)}
         onOpenFriends={() => setFriendsOpen(true)}
+        onOpenArchive={() => setArchiveOpen(true)}
         onOpenCmdK={() => setCmdkOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onStartSolo={handleStartSolo}
         onStartBracket={handleStartBracket}
-        onStartSavedList={handleStartSavedList}
-        onStartSavedBracket={handleStartSavedBracket}
-        onInviteFriendToNewRoom={handleInviteFriendToNewRoom}
-        onQuickOverlapResults={setQuickOverlap}
         soloStarting={soloBusy}
         soloError={soloError}
         savedMovies={savedMovies}
-        onRemoveSaved={handleRemoveSaved}
         diary={diary}
-        useDiaryPrior={useDiaryPrior}
-        onToggleDiaryPrior={handleToggleDiaryPrior}
-        onRateDiaryEntry={handleRateDiaryEntry}
-        onRemoveDiaryEntry={handleRemoveDiaryEntry}
-        onAddDiaryMovie={handleAddDiaryMovie}
         programmes={programmes}
-        onClearProgrammes={handleClearProgrammes}
-        onExportBackup={handleExportBackup}
-        onImportBackup={handleImportBackup}
-        seenCount={seenIds.length}
-        onClearSeen={handleClearSeen}
       />
       {paletteOverlay}
     </>

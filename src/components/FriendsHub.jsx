@@ -16,7 +16,6 @@ import {
 import TopNav from './TopNav';
 import GroupChemistryCard from './GroupChemistryCard';
 import MatchBreakdown from './MatchBreakdown';
-import ScreeningRoom from './ScreeningRoom';
 import { useAuth } from '../context/auth';
 import { useLanguage } from '../context/language';
 import { useGame, roomCodeFromUrl } from '../game/useGame';
@@ -152,22 +151,8 @@ export default function FriendsHub({
   savedMovies = [],
   savedIds = new Set(),
   onToggleSave = null,
-  onRemoveSaved = null,
   diary = [],
-  useDiaryPrior = true,
-  onToggleDiaryPrior = null,
-  onRateDiaryEntry = null,
-  onRemoveDiaryEntry = null,
-  onAddDiaryMovie = null,
   programmes = [],
-  onClearProgrammes = null,
-  onStartSavedList = null,
-  onStartSavedBracket = null,
-  onExportBackup = null,
-  onImportBackup = null,
-  seenCount = 0,
-  onClearSeen = null,
-  soloStarting = false,
 }) {
   const {
     user,
@@ -181,8 +166,6 @@ export default function FriendsHub({
   const { t } = useLanguage();
   const { createRoom, joinRoom, notice, savedName, connected } = useGame();
   const reduced = useReducedMotion();
-
-  const [archiveOpen, setArchiveOpen] = useState(false);
 
   // Friend requests & invite link state
   const [addInput, setAddInput] = useState('');
@@ -354,7 +337,7 @@ export default function FriendsHub({
     <div className="min-h-dvh ambient-bg flex flex-col">
       <TopNav
         surface="app"
-        activeTab={archiveOpen ? 'archive' : 'friends'}
+        activeTab="friends"
         catalogCount={meta?.catalogCount || null}
         archiveCount={archiveCount}
         soundEnabled={soundEnabled}
@@ -364,8 +347,7 @@ export default function FriendsHub({
         onSelectTab={(tab) => {
           if (tab === 'vault') onNavigateTab?.('vault');
           else if (tab === 'calibrate') onNavigateTab?.('calibrate');
-          else if (tab === 'friends' || tab === 'party') setArchiveOpen(false);
-          else if (tab === 'archive') setArchiveOpen(true);
+          else if (tab === 'archive') onNavigateTab?.('archive');
         }}
       />
 
@@ -975,32 +957,6 @@ export default function FriendsHub({
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
         {t('desk.tmdbFooter')}
       </footer>
-
-      <AnimatePresence>
-        {archiveOpen && (
-          <ScreeningRoom
-            savedMovies={savedMovies}
-            diary={diary}
-            seenCount={seenCount}
-            programmes={programmes}
-            useDiaryPrior={useDiaryPrior}
-            onToggleDiaryPrior={onToggleDiaryPrior}
-            onRemoveSaved={onRemoveSaved}
-            onRateDiaryEntry={onRateDiaryEntry}
-            onRemoveDiaryEntry={onRemoveDiaryEntry}
-            onAddDiaryMovie={onAddDiaryMovie}
-            onClearSeen={onClearSeen}
-            onClearProgrammes={onClearProgrammes}
-            onStartSavedList={onStartSavedList}
-            onStartSavedBracket={onStartSavedBracket}
-            onInviteFriendToNewRoom={onInviteFriendToNewRoom}
-            onExportBackup={onExportBackup}
-            onImportBackup={onImportBackup}
-            busy={soloStarting}
-            onClose={() => setArchiveOpen(false)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }
