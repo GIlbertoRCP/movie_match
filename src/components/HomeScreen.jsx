@@ -2,37 +2,26 @@ import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
-  CalendarClock,
   Compass,
   Loader2,
   Sparkles,
   Trophy,
   Users,
-  X,
 } from 'lucide-react';
 import TopNav from './TopNav';
 import ContextBar from './ContextBar';
 import FormatStage3D from './FormatStage3D';
 import ScreeningRoom from './ScreeningRoom';
 import TasteFingerprint from './TasteFingerprint';
-import { useGame, roomCodeFromUrl } from '../game/useGame';
+import { useGame } from '../game/useGame';
 import { useAuth } from '../context/auth';
 import { useLanguage } from '../context/language';
 import { errorMessage } from '../game/errors';
 import {
-  inputClass,
   primaryButton,
-  secondaryButton,
-  quietButton,
   tungstenButton,
   mutedText,
 } from './ui';
-
-const NAME_MAX = 20;
-const CODE_LENGTH = 4;
-
-const normalizeCode = (value) =>
-  value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
 // Approximate 6-axis pre-flight signal so the live Screening Ticket's Taste Fingerprint SVG
 // visibly morphs as you click moods on the Director's Calibration Desk.
@@ -149,17 +138,16 @@ export default function HomeScreen({
   onChangeFormat = null,
   seedMovie = null,
   onSelectSeedMovie = null,
-  initialMultiOpen = false,
   initialRoomDrawerOpen = false,
   initialDrawerTab = null,
   onOpenStage = null,
+  onOpenFriends = null,
   onOpenCmdK = null,
   onOpenSettings = null,
   soundEnabled = false,
   onToggleSound = null,
   onStartSolo,
   onStartBracket,
-  onCreateAsyncParty = null,
   onStartSavedList,
   onStartSavedBracket,
   onInviteFriendToNewRoom = null,
@@ -181,31 +169,27 @@ export default function HomeScreen({
   seenCount = 0,
   onClearSeen,
 }) {
-  const { createRoom, joinRoom, notice, savedName, connected } = useGame();
+  const { notice } = useGame();
   const { user } = useAuth();
   const { t } = useLanguage();
   const reduced = useReducedMotion();
 
-  const initialCode = roomCodeFromUrl();
-  const [multiOpen, setMultiOpen] = useState(Boolean(initialCode) || initialMultiOpen);
   const [roomDrawerOpen, setRoomDrawerOpen] = useState(initialRoomDrawerOpen);
   const [drawerTab, setDrawerTab] = useState(initialDrawerTab);
-  const [name, setName] = useState(user?.name || savedName);
-  const [partyTitle, setPartyTitle] = useState('');
-  const [code, setCode] = useState(initialCode);
-  const [pending, setPending] = useState(null); // 'create' | 'join' | 'async'
-  const [roomError, setRoomError] = useState(null);
 
-  const trimmedName = name.trim();
-  const nameValid = trimmedName.length > 0;
-  const codeValid = code.length === CODE_LENGTH;
-  const statusMsg = soloError ?? roomError ?? notice;
+  const statusMsg = soloError ?? notice;
   const minPoolRequired = format === 'bracket' ? 4 : 2;
   const poolTooSmall = typeof livePoolSize === 'number' && livePoolSize < minPoolRequired;
   const archiveCount = savedMovies.length + diary.length + programmes.length;
   const catalogTotal = meta?.catalogCount || 3772;
   const effectivePool = typeof livePoolSize === 'number' ? livePoolSize : catalogTotal;
   const poolPct = Math.max(2, Math.min(100, Math.round((effectivePool / Math.max(1, catalogTotal)) * 100)));
+
+  const trAxis = (raw) => {
+    const key = `axes.${raw}`;
+    const res = t(key);
+    return res !== key ? res : raw;
+  };
 
   const previewAxes = useMemo(
     () => buildPreviewAxes(filters.moodPreset, user?.fingerprint ?? null),
@@ -267,49 +251,12 @@ export default function HomeScreen({
           ? t('desk.ticketCtaDeep')
           : t('desk.ticketCtaQuick');
 
-  async function runRoomAction(kind, action) {
-    setPending(kind);
-    setRoomError(null);
-    const reply = await action();
-    setPending(null);
-    if (!reply.ok) setRoomError(reply.error);
-  }
-
-  const handleCreate = (event) => {
-    event.preventDefault();
-    if (!nameValid || pending) return;
-    runRoomAction('create', () => createRoom(trimmedName, filters));
-  };
-
-  const handleJoin = (event) => {
-    event.preventDefault();
-    if (!nameValid || !codeValid || pending) return;
-    runRoomAction('join', () => joinRoom(code, trimmedName));
-  };
-
-  const handleCreateAsync = async (event) => {
-    event.preventDefault();
-    if (!onCreateAsyncParty || pending) return;
-    setPending('async');
-    setRoomError(null);
-    try {
-      await onCreateAsyncParty({
-        hostName: trimmedName || 'Host',
-        title: partyTitle.trim() || `${trimmedName || 'Friday'}'s Movie Night`,
-      });
-    } catch (err) {
-      setRoomError(err.message || 'bad_request');
-    } finally {
-      setPending(null);
-    }
-  };
-
   return (
     <div className="min-h-dvh ambient-bg flex flex-col">
       {/* Unified Architectural Cinema Masthead */}
       <TopNav
         surface="app"
-        activeTab={roomDrawerOpen ? 'archive' : multiOpen ? 'party' : 'calibrate'}
+        activeTab={roomDrawerOpen ? 'archive' : 'calibrate'}
         catalogCount={meta?.catalogCount || null}
         archiveCount={archiveCount}
         soundEnabled={soundEnabled}
@@ -320,169 +267,17 @@ export default function HomeScreen({
           if (tab === 'vault') {
             onOpenStage?.();
           } else if (tab === 'calibrate') {
-            setMultiOpen(false);
             setRoomDrawerOpen(false);
-          } else if (tab === 'party') {
-            setRoomDrawerOpen(false);
-            setMultiOpen((o) => !o);
+          } else if (tab === 'friends' || tab === 'party') {
+            onOpenFriends?.();
           } else if (tab === 'archive') {
             setDrawerTab(null);
-            setRoomDrawerOpen(true);
-          } else if (tab === 'friends') {
-            setDrawerTab('friends');
             setRoomDrawerOpen(true);
           }
         }}
       />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-12 pt-6 sm:px-6 lg:px-8 space-y-6">
-        {/* Optional Multiplayer Room Panel */}
-        <AnimatePresence>
-          {multiOpen && (
-            <motion.section
-              initial={reduced ? false : { opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduced ? undefined : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
-              aria-labelledby="multiplayer-heading"
-              className="programme-card rounded-2xl p-5 sm:p-6"
-            >
-              <div className="flex items-start justify-between gap-3 mb-5">
-                <div>
-                  <p className={`text-[11px] font-semibold uppercase tracking-[0.14em] ${mutedText}`}>
-                    Multiplayer Consensus Room
-                  </p>
-                  <h2
-                    id="multiplayer-heading"
-                    className="mt-0.5 font-serif text-2xl sm:text-3xl text-stone-900 dark:text-stone-50"
-                  >
-                    Calibrate together, skip the polarizing picks
-                  </h2>
-                  <p className={`mt-1 text-sm ${mutedText}`}>
-                    Everyone answers {filters.totalRounds || 6} pairs independently on their phone; we merge vectors with Nash Social Welfare.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMultiOpen(false)}
-                  className={`${quietButton} cursor-pointer`}
-                  aria-label="Close multiplayer options"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="grid gap-5 md:grid-cols-2 md:items-end">
-                <form onSubmit={handleCreate} className="space-y-2.5">
-                  <label
-                    htmlFor="player-name"
-                    className="block text-xs font-medium uppercase tracking-[0.08em] text-stone-600 dark:text-stone-400"
-                  >
-                    Your name
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="player-name"
-                      type="text"
-                      autoComplete="nickname"
-                      maxLength={NAME_MAX}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      placeholder="e.g. Sam"
-                      className={inputClass}
-                    />
-                    <button
-                      type="submit"
-                      disabled={!nameValid || Boolean(pending)}
-                      className={`${primaryButton} shrink-0 cursor-pointer`}
-                    >
-                      {pending === 'create' ? (
-                        <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                      ) : (
-                        <Users size={16} aria-hidden="true" />
-                      )}
-                      {pending === 'create' ? 'Creating…' : 'Create room'}
-                    </button>
-                  </div>
-                </form>
-
-                <form onSubmit={handleJoin} className="space-y-2.5">
-                  <label
-                    htmlFor="room-code"
-                    className="block text-xs font-medium uppercase tracking-[0.08em] text-stone-600 dark:text-stone-400"
-                  >
-                    Or join with a 4-letter code
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="room-code"
-                      type="text"
-                      inputMode="text"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={code}
-                      onChange={(event) => setCode(normalizeCode(event.target.value))}
-                      placeholder="CODE"
-                      className={`${inputClass} min-w-0 text-center font-mono tracking-[0.4em] uppercase`}
-                    />
-                    <button
-                      type="submit"
-                      disabled={!nameValid || !codeValid || Boolean(pending)}
-                      className={`${secondaryButton} shrink-0 cursor-pointer`}
-                    >
-                      {pending === 'join' ? 'Joining…' : 'Join'}
-                      {pending !== 'join' && <ArrowRight size={16} aria-hidden="true" />}
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              {!connected && (
-                <p className={`mt-3 text-xs ${mutedText}`}>Connecting to live room server…</p>
-              )}
-
-              {/* Async 48h "Send a Link, Watch Friday" Watch Party Creator */}
-              {onCreateAsyncParty && (
-                <form
-                  onSubmit={handleCreateAsync}
-                  className="ticket-tear mt-5 pt-4 flex flex-col gap-2.5 sm:flex-row sm:items-end justify-between"
-                >
-                  <div className="flex-1 space-y-1">
-                    <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-tungsten">
-                      <CalendarClock size={12} aria-hidden="true" />
-                      Or send an Async 48h Watch Party Link
-                    </p>
-                    <p className={`text-xs ${mutedText}`}>
-                      Friends calibrate whenever they have 30 seconds before movie time — no live lobby needed.
-                    </p>
-                    <input
-                      type="text"
-                      value={partyTitle}
-                      maxLength={48}
-                      onChange={(e) => setPartyTitle(e.target.value)}
-                      placeholder="Optional title (e.g. Friday Night Sci-Fi)"
-                      className={`${inputClass} mt-1.5 py-2 text-sm`}
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={Boolean(pending)}
-                    className={`${tungstenButton} shrink-0 py-2.5 px-4 text-xs cursor-pointer`}
-                  >
-                    {pending === 'async' ? (
-                      <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                    ) : (
-                      <CalendarClock size={14} aria-hidden="true" />
-                    )}
-                    Create 48h Async Link
-                  </button>
-                </form>
-              )}
-            </motion.section>
-          )}
-        </AnimatePresence>
-
         {/* DIRECTOR'S CALIBRATION DESK — Editorial Header Strip */}
         <section className="flex flex-col gap-4 border-b border-[#E5DFD4] pb-5 md:flex-row md:items-end md:justify-between dark:border-[#25221E]">
           <div className="space-y-1.5 max-w-2xl">
@@ -495,16 +290,18 @@ export default function HomeScreen({
             <p className={`text-sm leading-relaxed ${mutedText}`}>{t('desk.subtitle')}</p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setMultiOpen((o) => !o)}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#DFD8CA] bg-transparent px-3.5 py-2 text-xs font-medium text-stone-700 hover:border-[#B86426] hover:text-stone-950 transition-colors cursor-pointer dark:border-[#2B2723] dark:text-stone-300 dark:hover:border-[#E59A4D] dark:hover:text-stone-50"
-            >
-              <Users size={14} className="text-tungsten" aria-hidden="true" />
-              <span>{t('desk.openWatchParty')}</span>
-            </button>
-          </div>
+          {onOpenFriends && (
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenFriends}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#DFD8CA] bg-transparent px-3.5 py-2 text-xs font-medium text-stone-700 hover:border-[#B86426] hover:text-stone-950 transition-colors cursor-pointer dark:border-[#2B2723] dark:text-stone-300 dark:hover:border-[#E59A4D] dark:hover:text-stone-50"
+              >
+                <Users size={14} className="text-tungsten" aria-hidden="true" />
+                <span>{t('desk.openFriends')}</span>
+              </button>
+            </div>
+          )}
         </section>
 
         {/* ASYMMETRIC 2-COLUMN SPLIT-DESK: Precision Mixing Console (Left) + Sticky Live Screening Ticket (Right) */}
@@ -557,7 +354,7 @@ export default function HomeScreen({
                 </div>
                 <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-stone-500 dark:text-stone-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#E59A4D] animate-pulse motion-reduce:animate-none" />
-                  LIVE
+                  {t('desk.liveBadge')}
                 </span>
               </div>
 
@@ -570,7 +367,7 @@ export default function HomeScreen({
                       {effectivePool.toLocaleString()}
                     </span>
                     <span className="font-mono text-[11px] tabular-nums text-tungsten">
-                      {poolPct}% OF VAULT
+                      {t('desk.ofVault', { pct: poolPct })}
                     </span>
                   </div>
                   <p className={`text-xs ${mutedText}`}>
@@ -607,12 +404,12 @@ export default function HomeScreen({
                             key={a.id}
                             className="rounded-sm border border-[#B86426]/35 bg-tungsten-soft px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-tungsten"
                           >
-                            {a.lean}
+                            {trAxis(a.lean)}
                           </span>
                         ))
                       ) : (
                         <span className="font-mono text-[10px] text-stone-500 dark:text-stone-400">
-                          6-axis balanced prior
+                          {t('desk.balancedPrior')}
                         </span>
                       )}
                     </div>
@@ -658,7 +455,9 @@ export default function HomeScreen({
                     <dt className={mutedText}>{t('desk.ticketRegion')}</dt>
                     <dd className="font-mono text-[11px] text-stone-900 dark:text-stone-100">
                       {region}
-                      {filters.providers?.length > 0 ? ` · ${filters.providers.length} streaming` : ''}
+                      {filters.providers?.length > 0
+                        ? ` · ${t('desk.streamingCount', { count: filters.providers.length })}`
+                        : ''}
                     </dd>
                   </div>
                 </dl>
@@ -697,7 +496,7 @@ export default function HomeScreen({
       </main>
 
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
-        This product uses the TMDB API but is not endorsed or certified by TMDB.
+        {t('desk.tmdbFooter')}
       </footer>
 
       <AnimatePresence>

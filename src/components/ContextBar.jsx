@@ -18,25 +18,12 @@ import MoodSelector from './MoodSelector';
 import MoodApertureWheel from './MoodApertureWheel';
 import { inputClass, secondaryButton, quietButton, tungstenChip, mutedText } from './ui';
 
-const RUNTIME_OPTIONS = [
-  { label: 'Any length', value: null },
-  { label: '≤ 100m', value: 100 },
-  { label: '≤ 120m', value: 120 },
-  { label: '≤ 150m', value: 150 },
-];
-
 const ROUND_OPTIONS = [5, 6, 7, 10];
 
 const FORMAT_OPTIONS = [
   { id: 'quick', label: 'Quick', hint: '6 rounds', icon: Sparkles },
   { id: 'deep', label: 'Deep Dive', hint: '10 rounds', icon: Compass },
   { id: 'bracket', label: 'Showdown', hint: '8-film bracket', icon: Trophy },
-];
-
-const DISCOVERY_OPTIONS = [
-  { value: 'popular', label: 'Crowd-pleasers' },
-  { value: 'balanced', label: 'Balanced' },
-  { value: 'deep_cuts', label: 'Deep cuts' },
 ];
 
 const SAMPLE_WATCHLIST = [
@@ -238,9 +225,22 @@ export default function ContextBar({
   }
 
   const filterTabs = [
-    { id: 'streaming', label: 'Streaming', icon: Tv, count: streamingCount },
-    { id: 'pace', label: 'Runtime & Era', icon: Clock, count: paceCount },
-    { id: 'watchlist', label: 'Watchlist', icon: ListChecks, count: watchlistCount },
+    { id: 'streaming', label: t('filters.streaming'), icon: Tv, count: streamingCount },
+    { id: 'pace', label: t('filters.pace'), icon: Clock, count: paceCount },
+    { id: 'watchlist', label: t('filters.watchlist'), icon: ListChecks, count: watchlistCount },
+  ];
+
+  const runtimeOptions = [
+    { label: t('filters.anyLength'), value: null },
+    { label: '≤ 100m', value: 100 },
+    { label: '≤ 120m', value: 120 },
+    { label: '≤ 150m', value: 150 },
+  ];
+
+  const discoveryOptions = [
+    { value: 'popular', label: t('filters.popular') },
+    { value: 'balanced', label: t('filters.balanced') },
+    { value: 'deep_cuts', label: t('filters.deepCuts') },
   ];
 
   const deskSeedSlot =
@@ -287,8 +287,8 @@ export default function ContextBar({
               onChange={(e) => setSeedQuery(e.target.value)}
               onFocus={() => setSeedFocused(true)}
               onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
-              placeholder="Start from a film you love…"
-              aria-label="Start from a film you love"
+              placeholder={t('filters.seedPlaceholder')}
+              aria-label={t('filters.seedPlaceholder')}
               className="w-full rounded-lg border border-white/15 bg-white/[0.06] pl-8 pr-7 py-1.5 text-xs text-stone-100 placeholder:text-stone-400 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D]"
             />
             {seedSearching && (
@@ -444,8 +444,8 @@ export default function ContextBar({
                     onChange={(e) => setSeedQuery(e.target.value)}
                     onFocus={() => setSeedFocused(true)}
                     onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
-                    placeholder="Start from a film you love…"
-                    aria-label="Start from a film you love"
+                    placeholder={t('filters.seedPlaceholder')}
+                    aria-label={t('filters.seedPlaceholder')}
                     className="w-full rounded-xl border border-[#DFD8CA] bg-[#FBF9F5] pl-8 pr-7 py-2 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B86426] dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
                   />
                   {seedSearching && (
@@ -567,7 +567,7 @@ export default function ContextBar({
                 onClick={resetAllFilters}
                 className={`${quietButton} text-xs cursor-pointer`}
               >
-                Reset
+                {t('filters.reset')}
               </button>
             )}
           </div>
@@ -599,10 +599,10 @@ export default function ContextBar({
           <div className="flex items-center justify-between">
             <span className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
               {openTab === 'streaming'
-                ? 'Playable right now'
+                ? t('filters.playableNow')
                 : openTab === 'pace'
-                  ? 'Runtime, era & depth'
-                  : 'Clear your backlog'}
+                  ? t('filters.runtimeEraDepth')
+                  : t('filters.clearBacklog')}
             </span>
             <button
               type="button"
@@ -610,7 +610,7 @@ export default function ContextBar({
               className={`${quietButton} py-1 px-2 text-xs cursor-pointer`}
               aria-label="Close filter panel"
             >
-              Done <X size={13} aria-hidden="true" />
+              {t('filters.done')} <X size={13} aria-hidden="true" />
             </button>
           </div>
 
@@ -618,7 +618,7 @@ export default function ContextBar({
             <section className="space-y-3" aria-label="Streaming providers">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className={`text-xs ${mutedText}`}>
-                  Pick your subscriptions, or leave blank to search all films.
+                  {t('filters.streamingHint')}
                 </p>
                 {onChangeRegion && (
                   <label className="inline-flex items-center gap-1.5 text-xs">
@@ -659,7 +659,7 @@ export default function ContextBar({
                   className={chipClass(Boolean(filters.includeFree))}
                   aria-pressed={Boolean(filters.includeFree)}
                 >
-                  Free / Ads
+                  {t('filters.freeAds')}
                 </button>
                 <button
                   type="button"
@@ -667,20 +667,20 @@ export default function ContextBar({
                   className={chipClass(Boolean(filters.includeRent))}
                   aria-pressed={Boolean(filters.includeRent)}
                 >
-                  Rent / Buy
+                  {t('filters.rentBuy')}
                 </button>
               </div>
 
               {localMedia.enabled && (
                 <div className="pt-2.5 flex items-center justify-between gap-3 border-t border-[#E5DFD4] dark:border-[#2B2723]">
                   <span className="text-sm text-stone-700 dark:text-stone-300">
-                    Local {localMedia.provider === 'plex' ? 'Plex' : 'Jellyfin'} library
+                    {t('filters.localLibrary', { provider: localMedia.provider === 'plex' ? 'Plex' : 'Jellyfin' })}
                   </span>
                   <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
                     {[
-                      { value: 'off', label: 'Off' },
-                      { value: 'prioritize', label: 'Boost' },
-                      { value: 'restrict', label: 'Only owned' },
+                      { value: 'off', label: t('filters.off') },
+                      { value: 'prioritize', label: t('filters.boost') },
+                      { value: 'restrict', label: t('filters.onlyOwned') },
                     ].map((opt) => (
                       <button
                         key={opt.value}
@@ -705,9 +705,9 @@ export default function ContextBar({
             <section className="space-y-4" aria-label="Runtime, era, and rounds">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <span className={`block text-xs font-medium ${mutedText}`}>Runtime cap</span>
+                  <span className={`block text-xs font-medium ${mutedText}`}>{t('filters.runtimeCap')}</span>
                   <div className="flex flex-wrap gap-1.5">
-                    {RUNTIME_OPTIONS.map((opt) => (
+                    {runtimeOptions.map((opt) => (
                       <button
                         key={opt.label}
                         type="button"
@@ -721,7 +721,7 @@ export default function ContextBar({
                 </div>
 
                 <div className="space-y-2">
-                  <span className={`block text-xs font-medium ${mutedText}`}>Decades</span>
+                  <span className={`block text-xs font-medium ${mutedText}`}>{t('filters.decades')}</span>
                   <div className="flex flex-wrap gap-1.5">
                     {decades.map((dec) => (
                       <button
@@ -740,12 +740,12 @@ export default function ContextBar({
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5DFD4] pt-3 dark:border-[#2B2723]">
                 <div>
                   <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                    Discovery dial
+                    {t('filters.discoveryDial')}
                   </span>
-                  <p className={`text-xs ${mutedText}`}>Balance beloved classics vs. hidden gems</p>
+                  <p className={`text-xs ${mutedText}`}>{t('filters.discoveryHint')}</p>
                 </div>
                 <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
-                  {DISCOVERY_OPTIONS.map((opt) => (
+                  {discoveryOptions.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
@@ -765,9 +765,9 @@ export default function ContextBar({
               <div className="flex items-center justify-between border-t border-[#E5DFD4] pt-3 dark:border-[#2B2723]">
                 <div>
                   <span className="text-sm font-medium text-stone-800 dark:text-stone-200">
-                    Calibration rounds
+                    {t('filters.roundsLabel')}
                   </span>
-                  <p className={`text-xs ${mutedText}`}>5–7 pairwise choices (~30 seconds)</p>
+                  <p className={`text-xs ${mutedText}`}>{t('filters.roundsHint')}</p>
                 </div>
                 <div className="flex rounded-xl bg-[#EFEAE0] p-1 dark:bg-[#25221E]">
                   {ROUND_OPTIONS.map((n) => (
@@ -792,9 +792,7 @@ export default function ContextBar({
           {openTab === 'watchlist' && (
             <section className="space-y-3" aria-label="Watchlist importer">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className={`text-xs ${mutedText}`}>
-                  Drop in a Letterboxd <code className="font-mono">watchlist.csv</code> or paste titles.
-                </p>
+                <p className={`text-xs ${mutedText}`}>{t('filters.watchlistHint')}</p>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -805,7 +803,7 @@ export default function ContextBar({
                     }}
                     className={`${quietButton} text-xs cursor-pointer`}
                   >
-                    Try sample list
+                    {t('filters.trySample')}
                   </button>
                   <button
                     type="button"
@@ -813,7 +811,7 @@ export default function ContextBar({
                     className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
                   >
                     <Upload size={14} aria-hidden="true" />
-                    Upload CSV
+                    {t('filters.uploadCsv')}
                   </button>
                 </div>
                 <input
@@ -840,7 +838,7 @@ export default function ContextBar({
                   rows={compact ? 2 : 3}
                   value={watchlistText}
                   onChange={(e) => setWatchlistText(e.target.value)}
-                  placeholder={'Drag & drop Letterboxd watchlist.csv here, or paste titles (one per line)…\ne.g. Parasite (2019)\nIn the Mood for Love'}
+                  placeholder={t('filters.watchlistPlaceholder')}
                   className={`${inputClass} text-sm resize-y`}
                 />
               </div>
@@ -869,13 +867,13 @@ export default function ContextBar({
                   ) : parseError ? (
                     <span>{parseError}</span>
                   ) : (
-                    <span>Calibrate strictly against movies you already mean to watch.</span>
+                    <span>{t('filters.watchlistEmptyHint')}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
                   {watchlistInfo && (
                     <button type="button" onClick={clearWatchlist} className={`${quietButton} text-xs cursor-pointer`}>
-                      Clear list
+                      {t('filters.clearList')}
                     </button>
                   )}
                   <button
@@ -885,7 +883,7 @@ export default function ContextBar({
                     className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
                   >
                     {parsing && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />}
-                    {parsing ? 'Matching…' : 'Apply list'}
+                    {parsing ? t('filters.matching') : t('filters.applyList')}
                   </button>
                 </div>
               </div>

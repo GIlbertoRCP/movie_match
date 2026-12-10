@@ -27,28 +27,23 @@ import { useLanguage } from '../context/language';
 import { secondaryButton, quietButton, tagChip, tungstenChip, mutedText } from './ui';
 
 const STEER_CONTROLS = [
-  { axisId: 'tone', direction: 1, label: 'Darker' },
-  { axisId: 'tone', direction: -1, label: 'Lighter' },
-  { axisId: 'pace', direction: 1, label: 'Faster' },
-  { axisId: 'pace', direction: -1, label: 'Slower' },
-  { axisId: 'reality', direction: 1, label: 'Weirder' },
-  { axisId: 'reality', direction: -1, label: 'Grounded' },
-  { axisId: 'era', direction: -1, label: 'Older' },
-  { axisId: 'era', direction: 1, label: 'Newer' },
-];
-
-const CONSENSUS_MODE_OPTIONS = [
-  { id: 'nash', label: 'Balanced', hint: 'Nash Social Welfare — penalizes polarizing picks' },
-  { id: 'egalitarian', label: 'No Vetoes', hint: 'Max-Min — lifts the worst-off player score' },
-  { id: 'wildcard', label: 'Wildcard', hint: 'Highest peak — rewards passionate favorites' },
+  { axisId: 'tone', direction: 1, key: 'results.steerDarker' },
+  { axisId: 'tone', direction: -1, key: 'results.steerLighter' },
+  { axisId: 'pace', direction: 1, key: 'results.steerFaster' },
+  { axisId: 'pace', direction: -1, key: 'results.steerSlower' },
+  { axisId: 'reality', direction: 1, key: 'results.steerWeirder' },
+  { axisId: 'reality', direction: -1, key: 'results.steerGrounded' },
+  { axisId: 'era', direction: -1, key: 'results.steerOlder' },
+  { axisId: 'era', direction: 1, key: 'results.steerNewer' },
 ];
 
 function AffinityMeters({ breakdown }) {
+  const { t } = useLanguage();
   if (!breakdown) return null;
   const rows = [
-    { label: 'Tonal fit', value: breakdown.tone },
-    { label: 'Themes', value: breakdown.themes },
-    { label: 'Acclaim', value: breakdown.acclaim },
+    { label: t('results.tonalFit'), value: breakdown.tone },
+    { label: t('results.themes'), value: breakdown.themes },
+    { label: t('results.acclaim'), value: breakdown.acclaim },
   ].filter((r) => typeof r.value === 'number');
   if (!rows.length) return null;
 
@@ -310,6 +305,7 @@ function ActionRow({
   myFinalistVote = null,
   compact = false,
 }) {
+  const { t } = useLanguage();
   const pad = compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2';
   return (
     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-2">
@@ -323,7 +319,7 @@ function ActionRow({
         }`}
       >
         {trailerOpen ? <X size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-        {trailerOpen ? 'Hide trailer' : 'Trailer'}
+        {trailerOpen ? t('results.hideTrailer') : t('results.trailer')}
       </button>
 
       <button
@@ -337,7 +333,7 @@ function ActionRow({
         ) : (
           <ExternalLink size={13} aria-hidden="true" />
         )}
-        Watch
+        {t('results.watch')}
       </button>
 
       {onToggleSave && (
@@ -351,7 +347,7 @@ function ActionRow({
           }`}
         >
           {isSaved ? <Check size={13} aria-hidden="true" /> : <Bookmark size={13} aria-hidden="true" />}
-          {isSaved ? 'Saved' : 'Save'}
+          {isSaved ? t('results.saved') : t('results.save')}
         </button>
       )}
 
@@ -363,7 +359,7 @@ function ActionRow({
           className={`${quietButton} ${pad} text-xs cursor-pointer`}
         >
           <EyeOff size={13} aria-hidden="true" />
-          Seen
+          {t('results.seen')}
         </button>
       )}
 
@@ -375,7 +371,7 @@ function ActionRow({
           className={`${quietButton} ${pad} text-xs cursor-pointer`}
         >
           <RefreshCw size={13} aria-hidden="true" />
-          Reroll
+          {t('results.reroll')}
         </button>
       )}
 
@@ -387,7 +383,7 @@ function ActionRow({
           className={`${quietButton} ${pad} text-xs cursor-pointer`}
         >
           <Compass size={13} aria-hidden="true" />
-          More like this
+          {t('results.moreLikeBtn')}
         </button>
       )}
 
@@ -399,7 +395,7 @@ function ActionRow({
           className={`${quietButton} ${pad} text-xs text-tungsten cursor-pointer`}
         >
           <Film size={13} aria-hidden="true" />
-          Double feature
+          {t('results.doubleFeature')}
         </button>
       )}
 
@@ -556,6 +552,11 @@ export default function MatchBreakdown({
   const heroPct = isMultiplayer ? heroItem.groupScore : heroItem.matchPct;
   const heroProviders = [...(heroMovie.providers?.flatrate || []), ...(heroMovie.providers?.free || [])];
   const layoutTransition = reduced ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 30 };
+  const consensusModeOptions = [
+    { id: 'nash', label: t('results.modeNash'), hint: t('results.modeNashHint') },
+    { id: 'egalitarian', label: t('results.modeEgal'), hint: t('results.modeEgalHint') },
+    { id: 'wildcard', label: t('results.modeWild'), hint: t('results.modeWildHint') },
+  ];
 
   return (
     <LayoutGroup>
@@ -564,9 +565,9 @@ export default function MatchBreakdown({
         {isMultiplayer && (
           <div className="programme-card flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-2xl p-4">
             <div>
-              <p className="text-sm font-medium text-stone-900 dark:text-stone-100">Consensus rule</p>
+              <p className="text-sm font-medium text-stone-900 dark:text-stone-100">{t('results.consensusRule')}</p>
               <p className={`text-xs ${mutedText}`}>
-                {CONSENSUS_MODE_OPTIONS.find((o) => o.id === consensusMode)?.hint}
+                {consensusModeOptions.find((o) => o.id === consensusMode)?.hint}
               </p>
             </div>
             <div
@@ -574,7 +575,7 @@ export default function MatchBreakdown({
               role="radiogroup"
               aria-label="Consensus mode"
             >
-              {CONSENSUS_MODE_OPTIONS.map((opt) => {
+              {consensusModeOptions.map((opt) => {
                 const active = consensusMode === opt.id;
                 return (
                   <button
@@ -628,7 +629,7 @@ export default function MatchBreakdown({
                   className="inline-flex items-center gap-1 rounded-full border border-[#E5DFD4] bg-[#F6F2EA]/80 px-3 py-1 text-xs font-medium text-stone-800 hover:border-tungsten hover:text-tungsten active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-200"
                 >
                   <Plus size={11} className="opacity-70" aria-hidden="true" />
-                  {ctrl.label}
+                  {t(ctrl.key)}
                 </button>
               ))}
             </div>
@@ -658,7 +659,7 @@ export default function MatchBreakdown({
               <div className="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-stone-950/35 dark:from-[#1A1816] dark:via-[#1A1816]/40 dark:to-stone-950/35" />
               <div className="absolute left-5 top-4 flex items-center gap-2">
                 <span className="rounded-full bg-stone-950/80 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-stone-100 backdrop-blur-xs">
-                  Feature Presentation · #1 Pick
+                  {t('results.featureBadge')}
                 </span>
               </div>
             </div>
@@ -824,7 +825,7 @@ export default function MatchBreakdown({
                       {t('results.fingerprintTitle')}
                     </p>
                     <p className={`text-xs leading-relaxed ${mutedText}`}>
-                      Projected from your 384-dimensional preference vector onto 6 cinema axes. Tap any steering chip above to nudge it live.
+                      {t('results.fingerprintHint')}
                     </p>
                   </div>
                 </div>
@@ -842,7 +843,7 @@ export default function MatchBreakdown({
                   ) : (
                     <Plus size={14} aria-hidden="true" />
                   )}
-                  {extendingBusy ? 'Loading 3 rounds…' : t('results.extendBtn')}
+                  {extendingBusy ? t('results.extending') : t('results.extendBtn')}
                 </button>
               )}
             </div>
@@ -851,9 +852,9 @@ export default function MatchBreakdown({
 
         {/* RUNNERS-UP #2 & #3 — Editorial 2-Column Programme Grid */}
         {runnerUps.length > 0 && (
-          <section aria-label="Also on tonight’s programme" className="space-y-3">
+          <section aria-label={t('results.alsoOnProgramme')} className="space-y-3">
             <p className={`text-[11px] font-medium uppercase tracking-[0.14em] ${mutedText}`}>
-              Also on tonight&apos;s programme
+              {t('results.alsoOnProgramme')}
             </p>
             <div className="grid gap-4 md:grid-cols-2">
               {runnerUps.map((item, offset) => {
@@ -1004,7 +1005,7 @@ export default function MatchBreakdown({
                 className={`${quietButton} text-xs cursor-pointer`}
               >
                 {recapOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-                {recapOpen ? 'Hide your choices' : `Review your ${voteHistory.length} choices`}
+                {recapOpen ? t('results.hideChoices') : t('results.reviewChoices', { count: voteHistory.length })}
               </button>
             )}
             <button
@@ -1013,7 +1014,7 @@ export default function MatchBreakdown({
               className={`${quietButton} text-xs cursor-pointer`}
             >
               {copiedSummary ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-              {copiedSummary ? 'Copied top 3 picks' : t('results.copyPicks')}
+              {copiedSummary ? t('results.copiedPicks') : t('results.copyPicks')}
             </button>
             {onExportTicket && (
               <button

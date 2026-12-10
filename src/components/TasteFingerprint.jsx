@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useLanguage } from '../context/language';
 
 const DEFAULT_AXES = [
   { id: 'tone', label: 'Atmosphere', negLabel: 'Warm', posLabel: 'Dark', value: 50, lean: 'Balanced' },
@@ -36,6 +37,12 @@ export default function TasteFingerprint({
   title = 'Taste Fingerprint',
 }) {
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
+  const trAxis = (raw) => {
+    const key = `axes.${raw}`;
+    const res = t(key);
+    return res !== key ? res : raw;
+  };
   const data = Array.isArray(axes) && axes.length === 6 ? axes : DEFAULT_AXES;
 
   const dims = variant === 'full' ? 216 : variant === 'mini' ? 46 : 64;
@@ -159,10 +166,10 @@ export default function TasteFingerprint({
                 className="fill-stone-800 dark:fill-stone-200 text-[10px] font-medium tracking-wide"
               >
                 {axis.value >= 55
-                  ? axis.posLabel
+                  ? trAxis(axis.posLabel)
                   : axis.value <= 45
-                    ? axis.negLabel
-                    : axis.label}
+                    ? trAxis(axis.negLabel)
+                    : trAxis(axis.label)}
               </text>
               <text
                 x={x}
@@ -184,7 +191,7 @@ export default function TasteFingerprint({
               key={a.id}
               className="rounded-full bg-tungsten-soft border border-tungsten px-2 py-0.5 text-[10px] font-medium text-tungsten"
             >
-              {a.lean}
+              {trAxis(a.lean)}
             </span>
           ))}
         </div>

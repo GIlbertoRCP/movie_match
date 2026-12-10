@@ -47,6 +47,7 @@ import AsyncPartyView from '../AsyncPartyView';
 import BigScreenTV from '../BigScreenTV';
 import AuthModal from '../AuthModal';
 import SettingsModal from '../SettingsModal';
+import FriendsHub from '../FriendsHub';
 import InviteToast from '../InviteToast';
 import GroupChemistryCard from '../GroupChemistryCard';
 import ThemeToggle from '../ThemeToggle';
@@ -120,9 +121,12 @@ export default function GameScreens() {
   const [vaultFilms, setVaultFilms] = useState([]);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(
+    () => Boolean(roomCodeFromUrl()) || Boolean(addHandleFromUrl())
+  );
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
-  const [openDrawerOnHome, setOpenDrawerOnHome] = useState(() => Boolean(addHandleFromUrl()));
-  const [drawerTabOnHome, setDrawerTabOnHome] = useState(() => (addHandleFromUrl() ? 'friends' : null));
+  const [openDrawerOnHome, setOpenDrawerOnHome] = useState(false);
+  const [drawerTabOnHome, setDrawerTabOnHome] = useState(null);
   const [quickOverlap, setQuickOverlap] = useState(null); // { friend, recommendations, chemistry }
   const hydratedUserIdRef = useRef(null);
 
@@ -138,7 +142,6 @@ export default function GameScreens() {
   const [watchlistInfo, setWatchlistInfo] = useState(null);
   const [livePoolSize, setLivePoolSize] = useState(null);
   const [region, setRegion] = useState(readRegion);
-  const [openMultiOnHome, setOpenMultiOnHome] = useState(false);
 
   // Local Screening Room persistence (Saved List, Seen IDs, Watch Diary, Past Programmes)
   const [savedMovies, setSavedMovies] = useState(readSavedMovies);
@@ -815,25 +818,25 @@ export default function GameScreens() {
         setSeedMovie(opts.seedMovie);
       }
       if (action === 'start_solo') {
+        setFriendsOpen(false);
         handleStartSolo({
           moodPreset: opts.moodPreset,
           seedMovie: opts.seedMovie,
         });
       } else if (action === 'archive') {
+        setFriendsOpen(false);
         setDrawerTabOnHome(null);
         setOpenDrawerOnHome(true);
-      } else if (action === 'friends') {
-        setDrawerTabOnHome('friends');
-        setOpenDrawerOnHome(true);
-      } else if (action === 'multiplayer') {
+      } else if (action === 'friends' || action === 'multiplayer') {
         setOpenDrawerOnHome(false);
-        setOpenMultiOnHome(true);
+        setFriendsOpen(true);
       } else if (action === 'bracket') {
+        setFriendsOpen(false);
         setFormat('bracket');
         handleStartBracket({ moodPreset: opts.moodPreset });
       } else {
+        setFriendsOpen(false);
         setOpenDrawerOnHome(false);
-        setOpenMultiOnHome(false);
       }
     },
     [handleStartSolo, handleStartBracket]
@@ -846,25 +849,30 @@ export default function GameScreens() {
       if (actionId === 'stage') {
         setSolo(null);
         setBracket(null);
+        setFriendsOpen(false);
         setStageOpen(true);
       } else if (actionId === 'quick') {
+        setFriendsOpen(false);
         setFormat('quick');
         setFilters((prev) => ({ ...prev, totalRounds: 6 }));
         handleStartSolo();
       } else if (actionId === 'deep') {
+        setFriendsOpen(false);
         setFormat('deep');
         setFilters((prev) => ({ ...prev, totalRounds: 10 }));
         handleStartSolo();
       } else if (actionId === 'bracket') {
+        setFriendsOpen(false);
         setFormat('bracket');
         handleStartBracket();
-      } else if (actionId === 'multiplayer') {
+      } else if (actionId === 'friends' || actionId === 'multiplayer') {
         setSolo(null);
         setBracket(null);
-        setOpenMultiOnHome(true);
+        setFriendsOpen(true);
       } else if (actionId === 'screening_room') {
         setSolo(null);
         setBracket(null);
+        setFriendsOpen(false);
         setOpenDrawerOnHome(true);
       }
     },
@@ -873,6 +881,7 @@ export default function GameScreens() {
 
   const handleCmdKSeedFilm = useCallback((movie) => {
     setStageOpen(false);
+    setFriendsOpen(false);
     setSolo(null);
     setBracket(null);
     setSeedMovie(movie);
@@ -1003,7 +1012,7 @@ export default function GameScreens() {
           onVote={handleRoomVote}
           onUndo={handleRoomUndo}
           onLeave={leave}
-          leaveLabel="Leave"
+          leaveLabel={t('round.leave')}
           players={room.players}
           you={room.you}
           isHost={Boolean(me?.isHost)}
@@ -1078,7 +1087,7 @@ export default function GameScreens() {
           setSolo(null);
           setSoloError(null);
         }}
-        leaveLabel="Filters"
+        leaveLabel={t('round.filtersBack')}
       />
     );
   }
@@ -1100,12 +1109,11 @@ export default function GameScreens() {
             onClick={() => {
               setSolo(null);
               setSoloError(null);
-              setOpenMultiOnHome(false);
             }}
             className={`${quietButton} cursor-pointer`}
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            Adjust filters
+            {t('results.adjustFilters')}
           </button>
           <ThemeToggle />
         </header>
@@ -1114,24 +1122,22 @@ export default function GameScreens() {
           <div className="w-full max-w-4xl space-y-8">
             <div className="text-center">
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-tungsten">
-                {solo.pivotTitle ? 'Semantic Neighbor Pivot' : t('results.eyebrow')}
+                {solo.pivotTitle ? t('results.pivotEyebrow') : t('results.eyebrow')}
               </p>
               <h1 className="mt-1 font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
                 {solo.pivotTitle ? t('results.moreLike', { title: solo.pivotTitle }) : t('results.title')}
               </h1>
               <p className={`mt-2 text-sm ${mutedText}`}>
                 {solo.pivotTitle
-                  ? 'Nearest semantic neighbors from your filtered catalog.'
-                  : (
-                    <>
-                      Converged from {solo.poolSize?.toLocaleString() ?? 'curated'} watchable films in{' '}
-                      <span className="font-serif tabular-nums">{solo.totalRounds}</span> rounds.
-                    </>
-                  )}
+                  ? t('results.pivotSub')
+                  : t('results.convergedSub', {
+                      count: solo.poolSize?.toLocaleString() ?? '3,772',
+                      rounds: solo.totalRounds,
+                    })}
               </p>
               {tasteTags.length > 0 && (
                 <div className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Inferred taste signal">
-                  <span className={`self-center text-xs mr-1 ${mutedText}`}>Taste signal:</span>
+                  <span className={`self-center text-xs mr-1 ${mutedText}`}>{t('results.tasteSignal')}</span>
                   {tasteTags.map((tag) => (
                     <span key={tag} className={tagChip}>
                       {tag}
@@ -1186,7 +1192,7 @@ export default function GameScreens() {
                 onClick={() => {
                   setSolo(null);
                   setSoloError(null);
-                  setOpenMultiOnHome(true);
+                  setFriendsOpen(true);
                 }}
                 className={`${secondaryButton} cursor-pointer`}
               >
@@ -1198,7 +1204,7 @@ export default function GameScreens() {
         </main>
 
         <footer className="relative z-10 px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
-          Movie data and posters from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
+          {t('desk.tmdbFooter')}
         </footer>
       </div>
     );
@@ -1259,6 +1265,55 @@ export default function GameScreens() {
     );
   }
 
+  // --- Dedicated Friends & Cinema Blend Tab ---
+  if (friendsOpen && !solo && !bracket) {
+    return (
+      <>
+        <FriendsHub
+          meta={meta}
+          filters={filters}
+          region={region}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+          onOpenCmdK={() => setCmdkOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onNavigateTab={(tab) => {
+            if (tab === 'vault') {
+              setFriendsOpen(false);
+              setStageOpen(true);
+            } else if (tab === 'calibrate') {
+              setFriendsOpen(false);
+              setStageOpen(false);
+            }
+          }}
+          onCreateAsyncParty={handleCreateAsyncParty}
+          onInviteFriendToNewRoom={handleInviteFriendToNewRoom}
+          onFetchDoubleFeature={handleFetchDoubleFeature}
+          savedMovies={savedMovies}
+          savedIds={savedIds}
+          onToggleSave={handleToggleSave}
+          onRemoveSaved={handleRemoveSaved}
+          diary={diary}
+          useDiaryPrior={useDiaryPrior}
+          onToggleDiaryPrior={handleToggleDiaryPrior}
+          onRateDiaryEntry={handleRateDiaryEntry}
+          onRemoveDiaryEntry={handleRemoveDiaryEntry}
+          onAddDiaryMovie={handleAddDiaryMovie}
+          programmes={programmes}
+          onClearProgrammes={handleClearProgrammes}
+          onStartSavedList={handleStartSavedList}
+          onStartSavedBracket={handleStartSavedBracket}
+          onExportBackup={handleExportBackup}
+          onImportBackup={handleImportBackup}
+          seenCount={seenIds.length}
+          onClearSeen={handleClearSeen}
+          soloStarting={soloBusy}
+        />
+        {paletteOverlay}
+      </>
+    );
+  }
+
   // --- Full-Viewport Curved 3D IMAX Poster Vault Opening Screen ---
   if (stageOpen && !solo && !bracket) {
     return (
@@ -1278,7 +1333,7 @@ export default function GameScreens() {
     );
   }
 
-  // --- Solo-First Default Front Door ---
+  // --- Solo-First Director's Calibration Desk ---
   return (
     <>
       <HomeScreen
@@ -1295,17 +1350,16 @@ export default function GameScreens() {
         onChangeFormat={handleChangeFormat}
         seedMovie={seedMovie}
         onSelectSeedMovie={setSeedMovie}
-        initialMultiOpen={openMultiOnHome}
         initialRoomDrawerOpen={openDrawerOnHome}
         initialDrawerTab={drawerTabOnHome}
         onOpenStage={() => setStageOpen(true)}
+        onOpenFriends={() => setFriendsOpen(true)}
         onOpenCmdK={() => setCmdkOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
         onStartSolo={handleStartSolo}
         onStartBracket={handleStartBracket}
-        onCreateAsyncParty={handleCreateAsyncParty}
         onStartSavedList={handleStartSavedList}
         onStartSavedBracket={handleStartSavedBracket}
         onInviteFriendToNewRoom={handleInviteFriendToNewRoom}

@@ -112,3 +112,10 @@ export function fetchFriendQuickOverlapApi(friendId, filters = {}) {
     body: JSON.stringify({ filters }),
   });
 }
+
+export function fetchFriendsBlendApi({ friendIds, mode = 'nash', moodPreset = null, filters = {}, k = 6 }) {
+  return authRequest('/friends/blend', {
+    method: 'POST',
+    body: JSON.stringify({ friendIds, mode, moodPreset, filters, k }),
+  });
+}

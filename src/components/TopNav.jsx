@@ -64,7 +64,7 @@ export default function TopNav({
   const navItems = [
     { id: 'vault', label: t('nav.vault') },
     { id: 'calibrate', label: t('nav.calibrate') },
-    { id: 'party', label: t('nav.party') },
+    { id: 'friends', label: t('nav.friends'), count: incomingCount > 0 ? incomingCount : null },
     { id: 'archive', label: t('nav.archive'), count: archiveCount > 0 ? archiveCount : null },
   ];
 

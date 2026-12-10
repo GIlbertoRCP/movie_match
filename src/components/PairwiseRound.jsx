@@ -90,8 +90,7 @@ function FilmCard({
   reduced,
   onChoose,
   onHoverChange,
-  pickVibeLabel = 'Pick this vibe',
-  pickShortLabel = 'Pick',
+  t,
 }) {
   const [expanded, setExpanded] = useState(false);
   const tags = [...(film.genres || []).slice(0, 2), ...(film.keywords || []).slice(0, 2)].slice(0, 3);
@@ -218,7 +217,7 @@ function FilmCard({
               )}
               {providers.length > 0 && (
                 <p className={`text-[11px] ${mutedText}`}>
-                  Streaming on {providers.map((p) => p.name).join(', ')}
+                  {t('round.streamingOn', { providers: providers.map((p) => p.name).join(', ') })}
                 </p>
               )}
             </div>
@@ -234,7 +233,7 @@ function FilmCard({
           )}
           {film.cast?.length > 0 && (
             <p className={mutedText}>
-              <span className="font-medium text-stone-800 dark:text-stone-200">Cast:</span>{' '}
+              <span className="font-medium text-stone-800 dark:text-stone-200">{t('round.cast')}</span>{' '}
               {film.cast.join(', ')}
             </p>
           )}
@@ -251,8 +250,8 @@ function FilmCard({
             className={`inline-flex items-center gap-1 py-0.5 ${mutedText} hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer focus:outline-none focus-visible:underline`}
           >
             {expanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
-            <span className="hidden sm:inline">{expanded ? 'Hide details' : 'Synopsis & cast'}</span>
-            <span className="sm:hidden">{expanded ? 'Hide' : 'Details'}</span>
+            <span className="hidden sm:inline">{expanded ? t('round.hideDetails') : t('round.synopsisCast')}</span>
+            <span className="sm:hidden">{expanded ? t('round.hide') : t('round.details')}</span>
           </button>
         ) : (
           <span className={mutedText}>{side === 'left' ? 'Left' : 'Right'}</span>
@@ -263,8 +262,8 @@ function FilmCard({
           onClick={onChoose}
           className="rounded-full px-2.5 sm:px-3 py-1 font-medium text-stone-800 group-hover:bg-[#B86426] group-hover:text-stone-50 dark:text-stone-200 dark:group-hover:bg-[#E59A4D] dark:group-hover:text-[#161310] transition-colors cursor-pointer disabled:opacity-40"
         >
-          <span className="hidden sm:inline">{pickVibeLabel}</span>
-          <span className="sm:hidden">{pickShortLabel}</span>
+          <span className="hidden sm:inline">{t('round.pickVibe')}</span>
+          <span className="sm:hidden">{t('round.pickShort')}</span>
         </button>
       </div>
       </motion.div>
@@ -454,14 +453,14 @@ export default function PairwiseRound({
               aria-hidden="true"
             />
             <h1 className="font-serif text-3xl text-stone-900 dark:text-stone-50">
-              Your taste vector is locked in
+              {t('round.waitingTitle')}
             </h1>
             <p className={`text-sm leading-relaxed ${mutedText}`}>
-              Once everyone finishes their pairwise picks, we&apos;ll merge the room&apos;s taste vectors using Nash Social Welfare.
+              {t('round.waitingBody')}
             </p>
             {isHost && onComputeNow && (
               <button type="button" onClick={onComputeNow} className={`${secondaryButton} mt-2 cursor-pointer`}>
-                Compute consensus now
+                {t('round.computeNow')}
               </button>
             )}
           </div>
@@ -486,8 +485,7 @@ export default function PairwiseRound({
                   receding={chosenId === filmB.id}
                   reduced={reduced}
                   onHoverChange={setHoverPoster}
-                  pickVibeLabel={t('round.pickVibe')}
-                  pickShortLabel={t('round.pickShort')}
+                  t={t}
                   onChoose={() => castVote({ winnerId: filmA.id, loserId: filmB.id, neither: false })}
                 />
 
@@ -508,8 +506,7 @@ export default function PairwiseRound({
                   receding={chosenId === filmA.id}
                   reduced={reduced}
                   onHoverChange={setHoverPoster}
-                  pickVibeLabel={t('round.pickVibe')}
-                  pickShortLabel={t('round.pickShort')}
+                  t={t}
                   onChoose={() => castVote({ winnerId: filmB.id, loserId: filmA.id, neither: false })}
                 />
               </div>

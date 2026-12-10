@@ -405,5 +405,115 @@ export function createAuthRouter({
     });
   });
 
+  // Multi-Friend Cinema Blend (2–6 people): merges long-term taste vectors + saved overlap
+  // with tunable consensus rule (nash | egalitarian | wildcard) and optional mood gel filter!
+  router.post('/friends/blend', requireAuth, async (req, res) => {
+    const rawIds = Array.isArray(req.body?.friendIds) ? req.body.friendIds : [];
+    const uniqueIds = [...new Set(rawIds.map(String).filter((id) => id && id !== req.user.id))].slice(0, 5);
+    if (uniqueIds.length === 0) {
+      return res.status(400).json({ error: 'bad_request', message: 'Select at least one friend to blend with.' });
+    }
+
+    const mode = ['nash', 'egalitarian', 'wildcard'].includes(req.body?.mode) ? req.body.mode : 'nash';
+    const moodPreset = typeof req.body?.moodPreset === 'string' && req.body.moodPreset ? req.body.moodPreset : null;
+    const moodVec = moodPreset ? store.getMoodVector(moodPreset) : null;
+    const k = Math.max(3, Math.min(6, Number(req.body?.k) || 6));
+
+    const participants = [req.user];
+    for (const fid of uniqueIds) {
+      const okFriend = await accountStore.areFriends(req.user.id, fid);
+      if (!okFriend) {
+        return res.status(403).json({ error: 'not_friends', message: 'You can only blend with accepted friends.' });
+      }
+      const friend = await accountStore.getUserById(fid);
+      if (friend) participants.push(friend);
+    }
+
+    const combinedSeen = new Set();
+    for (const u of participants) {
+      for (const id of u.data?.seenIds || []) combinedSeen.add(Number(id));
+    }
+
+    const players = [];
+    const missingTasteNames = [];
+    for (const u of participants) {
+      let vec = deriveUserTasteVector(store, u);
+      if (!vec) {
+        missingTasteNames.push(u.name);
+        if (moodVec) {
+          vec = new Float32Array(moodVec);
+        } else {
+          // Graceful fallback: popular catalog centroid so new friends can still preview a Blend.
+          const fallback = new Float32Array(store.dim);
+          const sample = store.filterIndices({}, combinedSeen).slice(0, 24);
+          for (const idx of sample) {
+            const v = store.getVector(idx);
+            for (let d = 0; d < store.dim; d++) fallback[d] += v[d];
+          }
+          vec = l2Normalize(fallback);
+        }
+      } else if (moodVec) {
+        const steered = new Float32Array(store.dim);
+        for (let d = 0; d < store.dim; d++) steered[d] = vec[d] * 0.72 + moodVec[d] * 0.28;
+        vec = l2Normalize(steered);
+      }
+      players.push({
+        id: u.id,
+        name: u.name,
+        handle: u.handle,
+        avatarUrl: u.avatarUrl || null,
+        u: vec,
+        seenIds: combinedSeen,
+      });
+    }
+
+    // Shared saved watchlist movies across 2+ participants
+    const savedMap = new Map();
+    for (const u of participants) {
+      const seenForUser = new Set();
+      for (const m of u.data?.savedMovies || []) {
+        const mid = Number(m?.id);
+        if (!mid || seenForUser.has(mid)) continue;
+        seenForUser.add(mid);
+        const cur = savedMap.get(mid) || { movie: m, count: 0, by: [] };
+        cur.count += 1;
+        cur.by.push(u.name);
+        savedMap.set(mid, cur);
+      }
+    }
+    const sharedSaved = [...savedMap.values()]
+      .filter((entry) => entry.count >= 2)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+
+    const candidateIndices = store.filterIndices(
+      { ...(req.body?.filters || {}), moodPreset },
+      combinedSeen
+    );
+    const recommendations = computeConsensus(store, {
+      players,
+      candidateIndices,
+      excludedIds: combinedSeen,
+      mode,
+      k,
+    });
+    const chemistry = computeGroupChemistry(store, players);
+
+    res.json({
+      mode,
+      moodPreset,
+      participants: participants.map((u) => ({
+        id: u.id,
+        name: u.name,
+        handle: u.handle,
+        avatarUrl: u.avatarUrl || null,
+      })),
+      missingTasteNames,
+      sharedSaved,
+      recommendations,
+      chemistry,
+    });
+  });
+
   return router;
 }

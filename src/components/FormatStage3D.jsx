@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../context/language';
 import { cinemaAudio } from '../utils/cinemaFx';
 
 // Kinetic SVG 1: Spinning dual-spool 35mm cinema reel + 6-round pulse strip.
@@ -264,6 +265,7 @@ function FormatMonolith({
   active,
   backdropUrl,
   reduced,
+  modeTag,
   onSelect,
 }) {
   const [hovered, setHovered] = useState(false);
@@ -373,7 +375,7 @@ function FormatMonolith({
             active ? 'text-[#E59A4D]' : 'text-stone-400'
           }`}
         >
-          MODE {item.code}
+          {modeTag}
         </span>
         {active ? (
           <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#E59A4D] text-[#11100E] shadow-xs">
@@ -405,13 +407,6 @@ function FormatMonolith({
   );
 }
 
-const TELEMETRY_LINE = {
-  quick: 'LAPLACE-BALD ACTIVE LEARNING · COARSE → FINE · 6 PAIRS',
-  deep: 'EXTENDED 10-PAIR BAYESIAN TUNING · SHARP BOUNDARY CONVERGENCE',
-  bracket: '8-FILM ELIMINATION SHOWDOWN · QUARTERFINALS → FINAL CHAMPION',
-};
-
-// Full 3D Projector Bay Session Format selector with sliding overhead tungsten spotlight beam.
 export default function FormatStage3D({
   formats = [],
   selectedFormat = 'quick',
@@ -419,9 +414,16 @@ export default function FormatStage3D({
   showcaseFilms = [],
   sectionLabel = '01 · Session Format',
 }) {
+  const { t } = useLanguage();
   const reduced = useReducedMotion();
   const activeIdx = Math.max(0, formats.findIndex((f) => f.id === selectedFormat));
   const spotlightPercent = activeIdx === 0 ? '16.7%' : activeIdx === 1 ? '50%' : '83.3%';
+  const telemetryLine =
+    selectedFormat === 'deep'
+      ? t('desk.telemetryDeep')
+      : selectedFormat === 'bracket'
+        ? t('desk.telemetryBracket')
+        : t('desk.telemetryQuick');
 
   function stepFormat(delta) {
     if (!formats.length) return;
@@ -465,7 +467,7 @@ export default function FormatStage3D({
 
         <div className="flex items-center gap-2">
           <span className="hidden md:inline font-mono text-[10px] uppercase tracking-[0.14em] text-stone-400">
-            PROJECTOR BAY · SELECT REEL
+            {t('desk.baySubtitle')}
           </span>
           <div className="inline-flex items-center gap-1">
             <button
@@ -508,6 +510,7 @@ export default function FormatStage3D({
                 active={selectedFormat === item.id}
                 backdropUrl={bgFilm?.backdropUrl || bgFilm?.posterUrl || null}
                 reduced={Boolean(reduced)}
+                modeTag={t('desk.modeTag', { code: item.code })}
                 onSelect={onSelectFormat}
               />
             );
@@ -526,7 +529,7 @@ export default function FormatStage3D({
 
       {/* Bottom Mechanical Telemetry Bar */}
       <div className="relative z-10 flex items-center justify-between gap-2 border-t border-white/8 bg-black/40 px-5 py-2 font-mono text-[10px] tracking-[0.14em] text-stone-400">
-        <span className="truncate">{TELEMETRY_LINE[selectedFormat] || TELEMETRY_LINE.quick}</span>
+        <span className="truncate">{telemetryLine}</span>
         <span className="shrink-0 text-[#E59A4D]">0{activeIdx + 1} / 0{formats.length}</span>
       </div>
     </section>

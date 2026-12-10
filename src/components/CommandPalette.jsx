@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { searchCatalog } from '../api/soloApi';
+import { useLanguage } from '../context/language';
 import { cinemaAudio } from '../utils/cinemaFx';
 import { mutedText } from './ui';
 
@@ -39,6 +40,7 @@ export default function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef(null);
   const reduced = useReducedMotion();
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (open) {
@@ -80,65 +82,65 @@ export default function CommandPalette({
     () => [
       {
         id: 'stage',
-        group: 'Navigate',
-        label: 'Open 3D IMAX Poster Vault',
-        hint: 'Spin real movie posters in 3D, spotlight moods & seed',
+        group: t('cmdk.groupNav'),
+        label: t('cmdk.openVault'),
+        hint: t('cmdk.openVaultHint'),
         icon: Compass,
         run: () => onSelectAction('stage'),
       },
       {
         id: 'quick',
-        group: 'Play',
-        label: 'Start Quick Calibration (6 rounds)',
-        hint: 'Fast active-learning solo discovery',
+        group: t('cmdk.groupPlay'),
+        label: t('cmdk.startQuick'),
+        hint: t('cmdk.startQuickHint'),
         icon: Sparkles,
         run: () => onSelectAction('quick'),
       },
       {
         id: 'deep',
-        group: 'Play',
-        label: 'Start Deep Dive (10 rounds)',
-        hint: 'Sharper taste vector convergence',
+        group: t('cmdk.groupPlay'),
+        label: t('cmdk.startDeep'),
+        hint: t('cmdk.startDeepHint'),
         icon: Sparkles,
         run: () => onSelectAction('deep'),
       },
       {
         id: 'bracket',
-        group: 'Play',
-        label: 'Launch 8-Film Cinema Showdown',
-        hint: 'Head-to-head elimination tournament',
+        group: t('cmdk.groupPlay'),
+        label: t('cmdk.startBracket'),
+        hint: t('cmdk.startBracketHint'),
         icon: Trophy,
         run: () => onSelectAction('bracket'),
       },
       {
-        id: 'multiplayer',
-        group: 'Social',
-        label: 'Open Watch Party / Multiplayer Room',
-        hint: 'Parallel rooms, Showdown, or Async Friday Link',
+        id: 'friends',
+        group: t('cmdk.groupSocial'),
+        label: t('cmdk.openFriends'),
+        hint: t('cmdk.openFriendsHint'),
         icon: Users,
-        run: () => onSelectAction('multiplayer'),
+        run: () => onSelectAction('friends'),
       },
       {
         id: 'screening_room',
-        group: 'Archive',
-        label: 'Open Personal Screening Room',
-        hint: 'Saved list, Watch Diary & Past Programmes',
+        group: t('cmdk.groupArchive'),
+        label: t('cmdk.openArchive'),
+        hint: t('cmdk.openArchiveHint'),
         icon: Bookmark,
         run: () => onSelectAction('screening_room'),
       },
       {
         id: 'toggle_sound',
-        group: 'Preferences',
-        label: soundEnabled ? 'Mute 35mm Cinema Foley Audio' : 'Enable 35mm Cinema Foley Audio',
-        hint: 'Mechanical shutter clicks & reveal chords',
+        group: t('cmdk.groupPrefs'),
+        label: t('settings.foleyLabel'),
+        hint: t('settings.foleyHint'),
         icon: soundEnabled ? VolumeX : Volume2,
         run: onToggleSound,
       },
       {
         id: 'toggle_theme',
-        group: 'Preferences',
-        label: theme === 'dark' ? 'Switch to Archival Paper (Light)' : 'Switch to House Lights Down (Dark)',
-        hint: 'Toggle colour theme',
+        group: t('cmdk.groupPrefs'),
+        label: theme === 'dark' ? t('settings.themeLight') : t('settings.themeDark'),
+        hint: t('settings.themeLabel'),
         icon: theme === 'dark' ? Sun : Moon,
         run: onToggleTheme,
       },
@@ -146,16 +148,16 @@ export default function CommandPalette({
         ? [
             {
               id: 'open_settings',
-              group: 'Preferences',
-              label: 'Open Settings & Language (EN / ES / FR / PT / JA)',
-              hint: 'Change interface language, streaming region, theme & data',
+              group: t('cmdk.groupPrefs'),
+              label: t('cmdk.openSettings'),
+              hint: t('cmdk.openSettingsHint'),
               icon: Settings,
               run: onOpenSettings,
             },
           ]
         : []),
     ],
-    [soundEnabled, theme, onSelectAction, onToggleSound, onToggleTheme, onOpenSettings]
+    [soundEnabled, theme, onSelectAction, onToggleSound, onToggleTheme, onOpenSettings, t]
   );
 
   const items = useMemo(() => {
@@ -168,7 +170,7 @@ export default function CommandPalette({
 
     const filmItems = filmResults.map((m) => ({
       id: `film-${m.id}`,
-      group: 'Seed Calibration from Film',
+      group: t('cmdk.groupSeed'),
       label: `${m.title}${m.year ? ` (${m.year})` : ''}`,
       hint: [m.directors?.[0] ? `Dir. ${m.directors[0]}` : null, (m.genres || []).slice(0, 2).join(', ')]
         .filter(Boolean)
@@ -179,7 +181,7 @@ export default function CommandPalette({
     }));
 
     return [...filmItems, ...matchedActions];
-  }, [query, filmResults, staticCommands, onSeedFilm]);
+  }, [query, filmResults, staticCommands, onSeedFilm, t]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -233,7 +235,7 @@ export default function CommandPalette({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search 3,772 films to seed, or jump to a mode…"
+            placeholder={t('cmdk.placeholder')}
             className="w-full bg-transparent text-sm text-stone-900 placeholder:text-stone-500 focus:outline-none dark:text-stone-100 dark:placeholder:text-stone-400"
           />
           {searching && <Loader2 size={14} className="animate-spin text-stone-400 motion-reduce:animate-none" />}
@@ -250,7 +252,7 @@ export default function CommandPalette({
         <ul className="max-h-[54vh] overflow-y-auto py-2" role="listbox">
           {items.length === 0 ? (
             <li className={`px-4 py-8 text-center text-xs ${mutedText}`}>
-              No matching films or commands.
+              {t('cmdk.empty')}
             </li>
           ) : (
             items.map((item, idx) => {
@@ -304,7 +306,7 @@ export default function CommandPalette({
         </ul>
 
         <div className="flex items-center justify-between border-t border-[#EAE4D9] bg-[#FAF6EE]/80 px-4 py-2 text-[11px] dark:border-[#2A2622] dark:bg-[#141210]/90">
-          <span className={mutedText}>↑↓ navigate · Enter select · Esc close</span>
+          <span className={mutedText}>{t('cmdk.footer')}</span>
           <span className="font-mono text-tungsten">⌘K</span>
         </div>
       </motion.div>

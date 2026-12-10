@@ -163,6 +163,18 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
     expect(overlap.data.recommendations).toHaveLength(3);
     expect(overlap.data.chemistry.playerFingerprints).toHaveLength(2);
 
+    // Multi-Friend Cinema Blend endpoint with shared watchlist detection + fairness mode
+    const blend = await api('/api/friends/blend', {
+      method: 'POST',
+      token: aLogin.data.token,
+      body: { friendIds: [bLogin.data.user.id], mode: 'egalitarian', k: 5 },
+    });
+    expect(blend.status).toBe(200);
+    expect(blend.data.mode).toBe('egalitarian');
+    expect(blend.data.participants).toHaveLength(2);
+    expect(blend.data.recommendations.length).toBeGreaterThanOrEqual(3);
+    expect(blend.data.sharedSaved.map((s) => s.movie.id)).toContain(329865);
+
     // User A creates a Watch Party room and fires a live 1-click invite to Maya over Socket.io!
     const createdRoom = await sockA.emitWithAck('room:create', { name: 'Gilberto' });
     expect(createdRoom.ok).toBe(true);
