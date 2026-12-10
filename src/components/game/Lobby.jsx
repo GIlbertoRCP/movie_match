@@ -20,6 +20,7 @@ import ContextBar from '../ContextBar';
 import QrCode from '../QrCode';
 import { useGame } from '../../game/useGame';
 import { useAuth } from '../../context/auth';
+import { useLanguage } from '../../context/language';
 import { errorMessage } from '../../game/errors';
 import { inputClass, primaryButton, secondaryButton, quietButton, tagChip, tungstenButton, tungstenChip, mutedText } from '../ui';
 
@@ -43,6 +44,7 @@ export default function Lobby({ meta }) {
   const { room, me, setRoomFilters, setDealbreaker, mergeRoomWatchlist, startCalibration, inviteFriend, leave } =
     useGame();
   const { user, friendsData } = useAuth();
+  const { t } = useLanguage();
   const [invitedIds, setInvitedIds] = useState(() => new Set());
   const [watchlistInfo, setWatchlistInfo] = useState(null);
   const [guestWatchlistText, setGuestWatchlistText] = useState('');
@@ -154,9 +156,9 @@ export default function Lobby({ meta }) {
   return (
     <div className="min-h-full ambient-bg flex flex-col">
       <header className="flex items-center justify-between px-4 pt-4 sm:px-6">
-        <button type="button" onClick={leave} className={quietButton}>
+        <button type="button" onClick={leave} className={`${quietButton} cursor-pointer`}>
           <LogOut size={16} aria-hidden="true" />
-          Leave
+          {t('round.leave')}
         </button>
         <ThemeToggle />
       </header>

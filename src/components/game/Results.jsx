@@ -4,6 +4,7 @@ import ThemeToggle from '../ThemeToggle';
 import MatchBreakdown from '../MatchBreakdown';
 import GroupChemistryCard from '../GroupChemistryCard';
 import { useGame } from '../../game/useGame';
+import { useLanguage } from '../../context/language';
 import { errorMessage } from '../../game/errors';
 import { exportScreeningTicketPNG } from '../../utils/exportTicket';
 import { primaryButton, secondaryButton, quietButton, mutedText } from '../ui';
@@ -29,6 +30,7 @@ export default function Results({ savedIds, onToggleSave, region = 'US' }) {
   const [starting, setStarting] = useState(false);
   const [busyMovieId, setBusyMovieId] = useState(null);
   const [error, setError] = useState(null);
+  const { t } = useLanguage();
 
   const isHost = me?.isHost;
   const host = room.players.find((p) => p.isHost);
@@ -85,7 +87,7 @@ export default function Results({ savedIds, onToggleSave, region = 'US' }) {
       <header className="relative z-10 mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4 sm:px-6">
         <button type="button" onClick={leave} className={`${quietButton} cursor-pointer`}>
           <LogOut size={16} aria-hidden="true" />
-          Leave room
+          {t('round.leave')}
         </button>
         <div className="flex items-center gap-1.5">
           <a
@@ -105,10 +107,10 @@ export default function Results({ savedIds, onToggleSave, region = 'US' }) {
         <div className="w-full max-w-4xl space-y-8">
           <div className="text-center space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-tungsten">
-              Room {room.code} · Group Screening Programme
+              {room.code} · {t('results.eyebrow')}
             </p>
             <h1 className="font-serif text-4xl sm:text-5xl text-stone-900 dark:text-stone-50">
-              Tonight&apos;s group picks
+              {t('results.title')}
             </h1>
             <p className={`text-sm ${mutedText}`}>
               {room.players.length} {room.players.length === 1 ? 'player' : 'players'} ·{' '}
@@ -169,7 +171,7 @@ export default function Results({ savedIds, onToggleSave, region = 'US' }) {
               className={`${secondaryButton} cursor-pointer`}
             >
               <Download size={16} aria-hidden="true" />
-              Export PNG Ticket
+              {t('results.exportTicket')}
             </button>
             {isHost ? (
               <>
