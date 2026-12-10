@@ -203,6 +203,16 @@ export default function PosterVault3D({
       }`}
       style={{ perspective: '1320px' }}
     >
+      {/* Clean projector loading indicator while backend catalog wakes up */}
+      {layout.length === 0 && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 pointer-events-none">
+          <span className="h-9 w-9 rounded-full border-2 border-[#B86426]/25 border-t-[#B86426] dark:border-[#E59A4D]/25 dark:border-t-[#E59A4D] animate-spin motion-reduce:animate-none" />
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stone-500 dark:text-stone-400">
+            Loading 3D Poster Vault…
+          </p>
+        </div>
+      )}
+
       {/* 3D Curved Cylinder Stage */}
       <div
         ref={stageRef}

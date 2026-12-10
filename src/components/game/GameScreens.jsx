@@ -131,6 +131,7 @@ export default function GameScreens() {
     () => Boolean(roomCodeFromUrl()) || Boolean(addHandleFromUrl())
   );
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [serverReadyTick, setServerReadyTick] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(() => cinemaAudio.isEnabled());
   const [quickOverlap, setQuickOverlap] = useState(null); // { friend, recommendations, chemistry }
   const hydratedUserIdRef = useRef(null);
@@ -180,6 +181,13 @@ export default function GameScreens() {
     });
   }, []);
 
+  // Auto-rehydrate Vault, providers, and showcase when backend recovers from a Render cold start.
+  useEffect(() => {
+    const onReady = () => setServerReadyTick((n) => n + 1);
+    window.addEventListener('mm:server-ready', onReady);
+    return () => window.removeEventListener('mm:server-ready', onReady);
+  }, []);
+
   useEffect(() => {
     let active = true;
     fetchShowcase(9, filters.moodPreset || null)
@@ -190,7 +198,7 @@ export default function GameScreens() {
     return () => {
       active = false;
     };
-  }, [filters.moodPreset]);
+  }, [filters.moodPreset, serverReadyTick]);
 
   useEffect(() => {
     let active = true;
@@ -202,7 +210,7 @@ export default function GameScreens() {
     return () => {
       active = false;
     };
-  }, [region]);
+  }, [region, serverReadyTick]);
 
   // Fetch curated 32-film lineup for the Curved 3D IMAX Poster Vault.
   useEffect(() => {
@@ -215,7 +223,7 @@ export default function GameScreens() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [serverReadyTick]);
 
   // Global Cmd+K / Ctrl+K command palette shortcut.
   useEffect(() => {
@@ -374,7 +382,7 @@ export default function GameScreens() {
       active = false;
       clearTimeout(id);
     };
-  }, [filters, region, seenIds]);
+  }, [filters, region, seenIds, serverReadyTick]);
 
   const handleChangeFilters = useCallback((next) => {
     setFilters(next);
