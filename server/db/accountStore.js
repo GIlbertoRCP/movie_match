@@ -240,6 +240,7 @@ function createFileAccountStore({ filePath = DEFAULT_ACCOUNTS_FILE } = {}) {
         id,
         email: normEmail,
         passwordHash,
+        tokenVersion: 1,
         name: String(name || 'Cinephile').trim().slice(0, 40) || 'Cinephile',
         handle,
         avatarUrl: null,
@@ -330,10 +331,41 @@ function createFileAccountStore({ filePath = DEFAULT_ACCOUNTS_FILE } = {}) {
       await init();
       const existing = users.get(userId);
       if (!existing) return null;
-      const updated = { ...existing, passwordHash, updatedAt: new Date().toISOString() };
+      const updated = {
+        ...existing,
+        passwordHash,
+        tokenVersion: (Number(existing.tokenVersion) || 1) + 1,
+        updatedAt: new Date().toISOString(),
+      };
       users.set(userId, updated);
       await persist();
       return updated;
+    },
+
+    async bumpTokenVersion(userId) {
+      await init();
+      const existing = users.get(userId);
+      if (!existing) return null;
+      const updated = {
+        ...existing,
+        tokenVersion: (Number(existing.tokenVersion) || 1) + 1,
+        updatedAt: new Date().toISOString(),
+      };
+      users.set(userId, updated);
+      await persist();
+      return updated;
+    },
+
+    async deleteUser(userId) {
+      await init();
+      const existed = users.delete(userId);
+      for (const [k, rec] of friendships) {
+        if (rec.requesterId === userId || rec.addresseeId === userId) {
+          friendships.delete(k);
+        }
+      }
+      if (existed) await persist();
+      return existed;
     },
 
     async searchUsers(query, excludeUserId, limit = 8) {
@@ -462,6 +494,7 @@ function createPostgresAccountStore({ databaseUrl }) {
           id: row.id,
           email: row.email,
           passwordHash: row.password_hash || null,
+          tokenVersion: Number(row.token_version) || 1,
           name: row.name,
           handle: row.handle,
           avatarUrl: row.avatar_url,
@@ -479,6 +512,7 @@ function createPostgresAccountStore({ databaseUrl }) {
         id TEXT PRIMARY KEY,
         email TEXT UNIQUE,
         password_hash TEXT,
+        token_version INT NOT NULL DEFAULT 1,
         name TEXT NOT NULL,
         handle TEXT UNIQUE NOT NULL,
         avatar_url TEXT,
@@ -487,6 +521,7 @@ function createPostgresAccountStore({ databaseUrl }) {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
       ALTER TABLE mm_users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+      ALTER TABLE mm_users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 1;
       CREATE TABLE IF NOT EXISTS mm_friendships (
         user_a TEXT NOT NULL REFERENCES mm_users(id) ON DELETE CASCADE,
         user_b TEXT NOT NULL REFERENCES mm_users(id) ON DELETE CASCADE,
@@ -627,10 +662,25 @@ function createPostgresAccountStore({ databaseUrl }) {
     async updatePasswordHash(userId, passwordHash) {
       await init();
       const { rows } = await pool.query(
-        'UPDATE mm_users SET password_hash = $2, updated_at = NOW() WHERE id = $1 RETURNING *',
+        'UPDATE mm_users SET password_hash = $2, token_version = token_version + 1, updated_at = NOW() WHERE id = $1 RETURNING *',
         [userId, passwordHash]
       );
       return mapRow(rows[0]);
+    },
+
+    async bumpTokenVersion(userId) {
+      await init();
+      const { rows } = await pool.query(
+        'UPDATE mm_users SET token_version = token_version + 1, updated_at = NOW() WHERE id = $1 RETURNING *',
+        [userId]
+      );
+      return mapRow(rows[0]);
+    },
+
+    async deleteUser(userId) {
+      await init();
+      const { rowCount } = await pool.query('DELETE FROM mm_users WHERE id = $1', [userId]);
+      return rowCount > 0;
     },
 
     async searchUsers(query, excludeUserId, limit = 8) {

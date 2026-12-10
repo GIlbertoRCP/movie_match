@@ -9,8 +9,10 @@ import {
   LogOut,
   Moon,
   RotateCcw,
+  ShieldAlert,
   Sliders,
   Sun,
+  Trash2,
   User,
   Volume2,
   VolumeX,
@@ -61,7 +63,7 @@ export default function SettingsModal({
 }) {
   const { lang, setLang, t, languages } = useLanguage();
   const { theme, setTheme } = useTheme();
-  const { user, logout, syncProfile, changePassword, setAuthModalOpen } = useAuth();
+  const { user, logout, syncProfile, changePassword, revokeOtherSessions, deleteAccount, setAuthModalOpen } = useAuth();
   const reduced = useReducedMotion();
   const [activeTab, setActiveTab] = useState(initialTab);
 
@@ -76,6 +78,12 @@ export default function SettingsModal({
   const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState(null);
 
+  const [revokeMsg, setRevokeMsg] = useState(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePw, setDeletePw] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteErr, setDeleteErr] = useState(null);
+
   useEffect(() => {
     if (open) {
       setActiveTab(initialTab);
@@ -85,6 +93,10 @@ export default function SettingsModal({
       setCurPw('');
       setNewPw('');
       setPwMsg(null);
+      setRevokeMsg(null);
+      setDeleteOpen(false);
+      setDeletePw('');
+      setDeleteErr(null);
     }
   }, [open, initialTab, user?.name, user?.handle]);
 
@@ -522,6 +534,81 @@ export default function SettingsModal({
                       </button>
                     </div>
                   </form>
+
+                  {/* Session Revocation & Account Deletion */}
+                  <div className="space-y-3 border-t border-[#EAE4D9]/70 pt-4 dark:border-[#2A2622]/70">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setRevokeMsg(null);
+                          try {
+                            await revokeOtherSessions();
+                            setRevokeMsg('All other sessions revoked.');
+                          } catch (err) {
+                            setRevokeMsg(err.message || 'Could not revoke sessions.');
+                          }
+                        }}
+                        className={`${secondaryButton} py-1.5 px-3 text-xs cursor-pointer`}
+                      >
+                        <ShieldAlert size={12} className="text-tungsten" aria-hidden="true" />
+                        Sign out other devices
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDeleteOpen((o) => !o)}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-500/10 dark:text-red-400 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        Delete account
+                      </button>
+                    </div>
+
+                    {revokeMsg && <p className="text-xs text-tungsten">{revokeMsg}</p>}
+
+                    {deleteOpen && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          if (!deletePw || deleteBusy) return;
+                          setDeleteBusy(true);
+                          setDeleteErr(null);
+                          try {
+                            await deleteAccount({ password: deletePw });
+                            onClose();
+                          } catch (err) {
+                            setDeleteErr(err.message || 'Could not delete account.');
+                          } finally {
+                            setDeleteBusy(false);
+                          }
+                        }}
+                        className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 space-y-2"
+                      >
+                        <p className="text-xs text-red-600 dark:text-red-400">
+                          Permanently delete your account, cloud lists, and friendships. Enter your password to confirm:
+                        </p>
+                        <div className="flex gap-2">
+                          <input
+                            type="password"
+                            required
+                            value={deletePw}
+                            onChange={(e) => setDeletePw(e.target.value)}
+                            placeholder="Confirm password"
+                            className={`${inputClass} py-1.5 text-xs`}
+                          />
+                          <button
+                            type="submit"
+                            disabled={!deletePw || deleteBusy}
+                            className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                          >
+                            {deleteBusy ? 'Deleting…' : 'Confirm'}
+                          </button>
+                        </div>
+                        {deleteErr && <p className="text-xs text-red-500">{deleteErr}</p>}
+                      </form>
+                    )}
+                  </div>
                 </section>
               )}
 

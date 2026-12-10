@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthContext } from './auth';
 import {
   changePasswordApi,
+  deleteAccountApi,
   fetchAuthConfig,
   fetchCurrentUser,
   fetchFriendQuickOverlapApi,
@@ -13,6 +14,7 @@ import {
   registerAccountApi,
   removeFriendApi,
   respondFriendRequestApi,
+  revokeSessionsApi,
   searchUsersApi,
   sendFriendRequestApi,
   writeAuthToken,
@@ -137,6 +139,22 @@ export function AuthProvider({ children }) {
     []
   );
 
+  const revokeOtherSessions = useCallback(async () => {
+    const res = await revokeSessionsApi();
+    writeAuthToken(res.token);
+    setToken(res.token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const deleteAccount = useCallback(async ({ password }) => {
+    await deleteAccountApi({ password });
+    writeAuthToken(null);
+    setToken(null);
+    setUser(null);
+    setFriendsData(EMPTY_FRIENDS);
+  }, []);
+
   const syncProfile = useCallback(async (patch) => {
     if (!readAuthToken()) return null;
     try {
@@ -194,6 +212,8 @@ export function AuthProvider({ children }) {
       signOut,
       logout: signOut,
       changePassword,
+      revokeOtherSessions,
+      deleteAccount,
       syncProfile,
       refreshFriends,
       searchUsers: searchUsersApi,
@@ -213,6 +233,8 @@ export function AuthProvider({ children }) {
       login,
       signOut,
       changePassword,
+      revokeOtherSessions,
+      deleteAccount,
       syncProfile,
       refreshFriends,
       sendFriendRequest,

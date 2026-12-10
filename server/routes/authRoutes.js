@@ -147,12 +147,19 @@ export function createAuthRouter({
     if (!user) {
       return res.status(401).json({ error: 'unauthorized', message: 'Session expired. Please sign in again.' });
     }
+    const currentTv = Number(user.tokenVersion) || 1;
+    if (typeof claims.tv === 'number' && claims.tv !== currentTv) {
+      return res.status(401).json({ error: 'session_revoked', message: 'Session revoked. Please sign in again.' });
+    }
     req.user = user;
     next();
   }
 
   function issueAuthResponse(res, user, statusCode = 200) {
-    const token = signSessionToken({ uid: user.id, handle: user.handle }, { secret: sessionSecret });
+    const token = signSessionToken(
+      { uid: user.id, handle: user.handle, tv: Number(user.tokenVersion) || 1 },
+      { secret: sessionSecret }
+    );
     const isProd = process.env.NODE_ENV === 'production';
     res.cookie?.('mm_session', token, {
       httpOnly: true,
@@ -301,6 +308,33 @@ export function createAuthRouter({
     const nextHash = await hashPassword(newPassword);
     const updated = await accountStore.updatePasswordHash(req.user.id, nextHash);
     return issueAuthResponse(res, updated);
+  });
+
+  // Sign out all other devices by rotating tokenVersion and issuing a fresh token for this device.
+  router.post('/auth/revoke-sessions', requireAuth, async (req, res) => {
+    const updated = await accountStore.bumpTokenVersion(req.user.id);
+    return issueAuthResponse(res, updated);
+  });
+
+  // Permanently delete account (requires current password confirmation).
+  router.delete('/auth/account', requireAuth, async (req, res) => {
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!password) {
+      return res.status(400).json({ error: 'bad_request', message: 'Password confirmation is required.' });
+    }
+    const valid = await verifyPassword(password, req.user.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ error: 'invalid_credentials', message: 'Password is incorrect.' });
+    }
+    await accountStore.deleteUser(req.user.id);
+    const isProd = process.env.NODE_ENV === 'production';
+    res.clearCookie?.('mm_session', {
+      httpOnly: true,
+      sameSite: isProd ? 'none' : 'lax',
+      secure: isProd,
+      path: '/',
+    });
+    return res.json({ ok: true, deleted: true });
   });
 
   // Cloud Screening Room sync + editable @handle & display name + rolling Taste Vector update.

@@ -137,6 +137,13 @@ describe('Accounts, Cloud Sync, Friends Graph & Live 1-Click Invites', () => {
       body: { currentPassword: 'CinemaPassword2026!', newPassword: 'NewCinemaPassword99!' },
     });
     expect(okChange.status).toBe(200);
+    // Old token is immediately revoked via tokenVersion bump
+    const staleCheck = await api('/api/auth/me', { token: aLogin.data.token });
+    expect(staleCheck.status).toBe(401);
+    expect(staleCheck.data.error).toBe('session_revoked');
+
+    // Fresh token returned by change-password remains valid
+    aLogin.data.token = okChange.data.token;
     const relogin = await api('/api/auth/login', {
       method: 'POST',
       body: { identifier: 'gilberto@test.local', password: 'NewCinemaPassword99!' },

@@ -6,9 +6,12 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   Heart,
   History,
+  Loader2,
   Meh,
+  Play,
   Plus,
   Search,
   Sparkles,
@@ -16,10 +19,11 @@ import {
   Trash2,
   Trophy,
   Upload,
+  X,
 } from 'lucide-react';
 import TopNav from './TopNav';
 import TasteFingerprint from './TasteFingerprint';
-import { searchCatalog } from '../api/soloApi';
+import { fetchMovieTrailer, fetchMovieWatchLink, searchCatalog } from '../api/soloApi';
 import { useAuth } from '../context/auth';
 import { useLanguage } from '../context/language';
 import { cinemaAudio } from '../utils/cinemaFx';
@@ -48,6 +52,7 @@ function formatShortDate(iso) {
 // anchored by a live 6-axis Cinema DNA banner & portable JSON backup/restore.
 export default function ArchiveHub({
   meta,
+  region = 'US',
   soundEnabled = false,
   onToggleSound = null,
   onOpenCmdK = null,
@@ -83,7 +88,45 @@ export default function ArchiveHub({
   const [logQuery, setLogQuery] = useState('');
   const [logResults, setLogResults] = useState([]);
   const [importNotice, setImportNotice] = useState(null);
+  const [inspectMovie, setInspectMovie] = useState(null);
+  const [trailerState, setTrailerState] = useState(null);
+  const [watchBusy, setWatchBusy] = useState(false);
   const importRef = useRef(null);
+
+  useEffect(() => {
+    if (!inspectMovie) {
+      setTrailerState(null);
+      return undefined;
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') setInspectMovie(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inspectMovie]);
+
+  async function handleLoadTrailer(movieId) {
+    setTrailerState({ loading: true, key: null, name: null });
+    try {
+      const res = await fetchMovieTrailer(movieId);
+      setTrailerState({ loading: false, key: res.key || null, name: res.name || 'Trailer' });
+    } catch {
+      setTrailerState({ loading: false, key: null, name: null });
+    }
+  }
+
+  async function handleOpenWatch(movie) {
+    setWatchBusy(true);
+    try {
+      const res = await fetchMovieWatchLink(movie.id, region);
+      const url = res.link || `https://www.themoviedb.org/movie/${movie.id}/watch`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      window.open(`https://www.themoviedb.org/movie/${movie.id}/watch`, '_blank', 'noopener,noreferrer');
+    } finally {
+      setWatchBusy(false);
+    }
+  }
 
   useEffect(() => {
     const q = logQuery.trim();
@@ -430,23 +473,30 @@ export default function ArchiveHub({
                       className="group programme-card rounded-2xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1 motion-reduce:hover:translate-y-0"
                     >
                       <div className="relative aspect-[2/3] w-full overflow-hidden bg-stone-200 dark:bg-stone-800">
-                        {m.posterUrl ? (
-                          <img
-                            src={m.posterUrl}
-                            alt={m.title}
-                            loading="lazy"
-                            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <div className="grid h-full w-full place-items-center p-3 text-center font-serif text-sm text-stone-500">
-                            {m.title}
-                          </div>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setInspectMovie(m)}
+                          aria-label={`Inspect ${m.title}`}
+                          className="block h-full w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E59A4D]"
+                        >
+                          {m.posterUrl ? (
+                            <img
+                              src={m.posterUrl}
+                              alt={m.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="grid h-full w-full place-items-center p-3 text-center font-serif text-sm text-stone-500">
+                              {m.title}
+                            </div>
+                          )}
+                        </button>
                         <button
                           type="button"
                           onClick={() => onRemoveSaved?.(m.id)}
                           aria-label={`Remove ${m.title}`}
-                          className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-950/75 text-stone-100 opacity-85 hover:opacity-100 hover:bg-red-600 transition-colors cursor-pointer"
+                          className="absolute right-2 top-2 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-950/75 text-stone-100 opacity-85 hover:opacity-100 hover:bg-red-600 transition-colors cursor-pointer"
                         >
                           <Trash2 size={12} />
                         </button>
@@ -569,16 +619,20 @@ export default function ArchiveHub({
                       key={entry.id}
                       className="programme-card rounded-2xl p-3.5 flex items-center justify-between gap-3"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setInspectMovie(entry)}
+                        className="flex items-center gap-3.5 min-w-0 text-left cursor-pointer group"
+                      >
                         {entry.posterUrl && (
                           <img
                             src={entry.posterUrl}
                             alt=""
-                            className="h-16 w-11 shrink-0 rounded-md object-cover bg-stone-200 dark:bg-stone-800 poster-lift"
+                            className="h-16 w-11 shrink-0 rounded-md object-cover bg-stone-200 dark:bg-stone-800 poster-lift transition-transform group-hover:scale-105"
                           />
                         )}
                         <div className="min-w-0">
-                          <h3 className="truncate font-serif text-lg leading-tight text-stone-900 dark:text-stone-50">
+                          <h3 className="truncate font-serif text-lg leading-tight text-stone-900 group-hover:text-tungsten dark:text-stone-50 transition-colors">
                             {entry.title}
                           </h3>
                           <p className={`mt-0.5 text-xs tabular-nums ${mutedText}`}>
@@ -586,7 +640,7 @@ export default function ArchiveHub({
                             {entry.watchedAt ? ` · ${formatShortDate(entry.watchedAt)}` : ''}
                           </p>
                         </div>
-                      </div>
+                      </button>
 
                       <div className="flex items-center gap-1 shrink-0">
                         {ratings.map((r) => {
@@ -668,14 +722,19 @@ export default function ArchiveHub({
 
                       <div className="grid grid-cols-3 gap-3 p-5">
                         {(prog.picks || []).slice(0, 3).map((pick, i) => (
-                          <div key={pick.id} className="space-y-1.5">
+                          <button
+                            key={pick.id}
+                            type="button"
+                            onClick={() => setInspectMovie(pick)}
+                            className="space-y-1.5 text-left group cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] rounded-xl"
+                          >
                             <div className="relative aspect-[2/3] overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800 poster-lift">
                               {pick.posterUrl ? (
                                 <img
                                   src={pick.posterUrl}
                                   alt={pick.title}
                                   loading="lazy"
-                                  className="h-full w-full object-cover"
+                                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                                 />
                               ) : (
                                 <div className="grid h-full w-full place-items-center p-2 text-center font-serif text-xs text-stone-500">
@@ -686,14 +745,14 @@ export default function ArchiveHub({
                                 #{i + 1}
                               </span>
                             </div>
-                            <p className="truncate font-serif text-sm text-stone-900 dark:text-stone-100">
+                            <p className="truncate font-serif text-sm text-stone-900 group-hover:text-tungsten dark:text-stone-100 transition-colors">
                               {pick.title}
                             </p>
                             <p className={`font-mono text-[10px] tabular-nums ${mutedText}`}>
                               {pick.year ?? '—'}
                               {pick.matchPct ? ` · ${pick.matchPct}%` : ''}
                             </p>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </article>
@@ -708,6 +767,104 @@ export default function ArchiveHub({
       <footer className="px-4 pb-6 text-center text-xs text-stone-600 dark:text-stone-400">
         {t('desk.tmdbFooter')}
       </footer>
+
+      {/* Interactive Film Trailer & Streaming Inspector Modal */}
+      <AnimatePresence>
+        {inspectMovie && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="archive-inspect-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/75 p-4 backdrop-blur-xs"
+            onClick={() => setInspectMovie(null)}
+          >
+            <motion.div
+              initial={reduced ? false : { opacity: 0, y: 14, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduced ? undefined : { opacity: 0, y: 8, scale: 0.97 }}
+              transition={{ duration: 0.18 }}
+              onClick={(e) => e.stopPropagation()}
+              className="programme-card film-gate relative w-full max-w-lg overflow-hidden rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            >
+              <button
+                type="button"
+                onClick={() => setInspectMovie(null)}
+                aria-label="Close"
+                className="absolute right-4 top-4 inline-flex h-8 w-8 items-center justify-center rounded-md text-stone-500 hover:bg-black/5 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-white/5 dark:hover:text-stone-100 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+
+              <div className="flex gap-4 items-center pr-8">
+                {inspectMovie.posterUrl && (
+                  <img
+                    src={inspectMovie.posterUrl}
+                    alt={inspectMovie.title}
+                    className="h-28 w-20 shrink-0 rounded-xl object-cover poster-lift"
+                  />
+                )}
+                <div className="min-w-0 space-y-1">
+                  <h2 id="archive-inspect-title" className="font-serif text-2xl sm:text-3xl leading-tight text-stone-900 dark:text-stone-50">
+                    {inspectMovie.title}
+                  </h2>
+                  <p className={`text-xs tabular-nums ${mutedText}`}>
+                    {inspectMovie.year ?? '—'}
+                    {inspectMovie.runtime ? ` · ${inspectMovie.runtime}m` : ''}
+                    {inspectMovie.matchPct ? ` · ${inspectMovie.matchPct}%` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    trailerState ? setTrailerState(null) : handleLoadTrailer(inspectMovie.id)
+                  }
+                  className={`${tungstenButton} px-4 py-2 text-xs cursor-pointer`}
+                >
+                  {trailerState ? <X size={13} /> : <Play size={13} />}
+                  {trailerState ? t('results.hideTrailer') : t('results.trailer')}
+                </button>
+                <button
+                  type="button"
+                  disabled={watchBusy}
+                  onClick={() => handleOpenWatch(inspectMovie)}
+                  className={`${secondaryButton} px-4 py-2 text-xs cursor-pointer`}
+                >
+                  {watchBusy ? <Loader2 size={13} className="animate-spin" /> : <ExternalLink size={13} />}
+                  {t('bracket.whereToWatch')}
+                </button>
+              </div>
+
+              {trailerState && (
+                <div className="overflow-hidden rounded-xl border border-stone-300 bg-stone-950 dark:border-stone-700">
+                  {trailerState.loading ? (
+                    <div className="flex items-center justify-center gap-2 py-10 text-xs text-stone-300">
+                      <Loader2 size={15} className="animate-spin motion-reduce:animate-none" />
+                      Loading trailer…
+                    </div>
+                  ) : trailerState.key ? (
+                    <div className="aspect-video w-full">
+                      <iframe
+                        src={`https://www.youtube-nocookie.com/embed/${trailerState.key}?rel=0`}
+                        title={`${inspectMovie.title} trailer`}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="h-full w-full border-0"
+                      />
+                    </div>
+                  ) : (
+                    <p className="py-6 text-center text-xs text-stone-300">
+                      No official YouTube trailer available for this title.
+                    </p>
+                  )}
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

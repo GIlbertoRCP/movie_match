@@ -1290,6 +1290,7 @@ export default function GameScreens() {
       <Suspense fallback={<LazyFallback />}>
         <ArchiveHub
           meta={meta}
+          region={region}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
           onOpenCmdK={() => setCmdkOpen(true)}

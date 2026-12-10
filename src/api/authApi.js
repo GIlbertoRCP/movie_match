@@ -78,6 +78,17 @@ export function changePasswordApi({ currentPassword, newPassword }) {
   });
 }
 
+export function revokeSessionsApi() {
+  return authRequest('/auth/revoke-sessions', { method: 'POST' });
+}
+
+export function deleteAccountApi({ password }) {
+  return authRequest('/auth/account', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
+  });
+}
+
 export function patchProfileApi(patch) {
   return authRequest('/auth/profile', {
     method: 'PATCH',
