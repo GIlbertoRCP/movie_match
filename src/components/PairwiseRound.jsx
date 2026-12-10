@@ -26,6 +26,31 @@ const LANG_LABELS = {
   fa: 'Persian',
 };
 
+// Computes a transparent, human-readable micro-telemetry label explaining what axis
+// the active-learning engine is currently splitting between Film A and Film B.
+function computePairContrast(filmA, filmB, stage) {
+  if (!filmA || !filmB) return null;
+  if (stage === 'fine') {
+    const gA = filmA.genres?.[0];
+    const gB = filmB.genres?.[0];
+    if (gA && gB && gA !== gB) return `${gA} vs ${gB}`;
+    if (filmA.year && filmB.year && Math.abs(filmA.year - filmB.year) >= 12) {
+      return `${filmA.year} vs ${filmB.year}`;
+    }
+    return 'Close Boundary';
+  }
+  const gA = filmA.genres?.[0];
+  const gB = filmB.genres?.[0];
+  if (gA && gB && gA !== gB) return `${gA} vs ${gB}`;
+  if (filmA.year && filmB.year && Math.abs(filmA.year - filmB.year) >= 20) {
+    return `${filmA.year} vs ${filmB.year}`;
+  }
+  if (filmA.runtime && filmB.runtime && Math.abs(filmA.runtime - filmB.runtime) >= 30) {
+    return `${filmA.runtime}m vs ${filmB.runtime}m`;
+  }
+  return null;
+}
+
 function PosterImage({ src, alt }) {
   const [loaded, setLoaded] = useState(false);
   return (
@@ -125,7 +150,7 @@ function FilmCard({
             : { opacity: 0, y: chosen ? -10 : 8, scale: chosen ? 1.02 : 0.95 }
         }
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-        onMouseEnter={() => onHoverChange?.(film.posterUrl || null)}
+        onMouseEnter={() => onHoverChange?.({ poster: film.posterUrl || null, side })}
         onMouseLeave={() => onHoverChange?.(null)}
         className={`group relative flex w-full flex-col rounded-2xl programme-card film-gate transition-shadow duration-200 ${
           chosen
@@ -294,13 +319,14 @@ export default function PairwiseRound({
   const { t } = useLanguage();
   const [filmA, filmB] = pair || [];
   const [chosenId, setChosenId] = useState(null);
-  const [hoverPoster, setHoverPoster] = useState(null);
+  const [hoverInfo, setHoverInfo] = useState(null); // { poster, side } | null
   const reduced = useReducedMotion();
+  const contrastLabel = computePairContrast(filmA, filmB, calibrationStage);
 
   const pairKey = filmA && filmB ? `${round}-${filmA.id}-${filmB.id}` : 'empty';
   useEffect(() => {
     setChosenId(null);
-    setHoverPoster(null);
+    setHoverInfo(null);
   }, [pairKey]);
 
   const castVote = (payload) => {
@@ -345,18 +371,18 @@ export default function PairwiseRound({
     <div className="relative min-h-dvh ambient-bg flex flex-col overflow-hidden">
       {/* Ultra-subtle ambient cinema poster wash on desktop hover */}
       <AnimatePresence>
-        {hoverPoster && !reduced && (
+        {hoverInfo?.poster && !reduced && (
           <motion.div
-            key={hoverPoster}
+            key={hoverInfo.poster}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.45 }}
+            transition={{ duration: 0.35 }}
             aria-hidden="true"
             className="pointer-events-none fixed inset-0 z-0 hidden sm:block overflow-hidden"
           >
             <img
-              src={hoverPoster}
+              src={hoverInfo.poster}
               alt=""
               className="h-full w-full scale-125 object-cover blur-3xl opacity-[0.06] dark:opacity-[0.11]"
             />
@@ -466,9 +492,16 @@ export default function PairwiseRound({
           </div>
         ) : filmA && filmB ? (
           <div className="space-y-4 sm:space-y-5">
-            <h1 className="text-center font-serif text-xl sm:text-3xl text-stone-900 dark:text-stone-50">
-              {t('round.question')}
-            </h1>
+            <div className="text-center space-y-1">
+              {contrastLabel && (
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-tungsten">
+                  {contrastLabel}
+                </p>
+              )}
+              <h1 className="font-serif text-xl sm:text-3xl text-stone-900 dark:text-stone-50">
+                {t('round.question')}
+              </h1>
+            </div>
 
             {/* Side-by-side 2-column split on BOTH mobile and desktop */}
             <AnimatePresence mode="wait">
@@ -484,18 +517,27 @@ export default function PairwiseRound({
                   chosen={chosenId === filmA.id}
                   receding={chosenId === filmB.id}
                   reduced={reduced}
-                  onHoverChange={setHoverPoster}
+                  onHoverChange={setHoverInfo}
                   t={t}
                   onChoose={() => castVote({ winnerId: filmA.id, loserId: filmB.id, neither: false })}
                 />
 
-                {/* Editorial VS Medallion */}
-                <div
+                {/* Kinetic Editorial VS Medallion that leans subtly toward hovered card */}
+                <motion.div
                   aria-hidden="true"
-                  className="grid pointer-events-none absolute left-1/2 top-[34%] sm:top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-8 w-8 sm:h-11 sm:w-11 place-items-center rounded-full border border-tungsten bg-[#F6F2EA] font-serif italic text-xs sm:text-base text-tungsten shadow-sm dark:bg-[#11100E]"
+                  animate={
+                    reduced
+                      ? undefined
+                      : {
+                          x: hoverInfo?.side === 'left' ? -6 : hoverInfo?.side === 'right' ? 6 : 0,
+                          scale: hoverInfo ? 1.08 : 1,
+                        }
+                  }
+                  transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                  className="grid pointer-events-none absolute left-1/2 top-[34%] sm:top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 h-8 w-8 sm:h-11 sm:w-11 place-items-center rounded-full border border-tungsten bg-[#F6F2EA] font-serif italic text-xs sm:text-base text-tungsten shadow-md dark:bg-[#11100E]"
                 >
-                  vs
-                </div>
+                  {hoverInfo?.side === 'left' ? '←' : hoverInfo?.side === 'right' ? '→' : 'vs'}
+                </motion.div>
 
                 <FilmCard
                   film={filmB}
@@ -505,7 +547,7 @@ export default function PairwiseRound({
                   chosen={chosenId === filmB.id}
                   receding={chosenId === filmA.id}
                   reduced={reduced}
-                  onHoverChange={setHoverPoster}
+                  onHoverChange={setHoverInfo}
                   t={t}
                   onChoose={() => castVote({ winnerId: filmB.id, loserId: filmA.id, neither: false })}
                 />

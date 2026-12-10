@@ -40,6 +40,100 @@ const BLEND_MOOD_IDS = [null, 'cozy', 'tense', 'mind-bending', 'laugh', 'prestig
 const normalizeCode = (value) =>
   value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, CODE_LENGTH);
 
+const BLEND_RING_COLORS = ['#E59A4D', '#22D3EE', '#A855F7', '#10B981', '#EF4444', '#FACC15'];
+
+// Kinetic interlocking cinema-gel orbital stage for the Multi-Friend Cinema Blend Studio.
+function BlendFusionOrb({ youName, selectedFriends = [], blending = false, harmonyPct = null, reduced = false }) {
+  const members = [
+    { id: 'you', name: youName || 'You', color: BLEND_RING_COLORS[0] },
+    ...selectedFriends.map((f, i) => ({
+      id: f.id,
+      name: f.name,
+      color: BLEND_RING_COLORS[(i + 1) % BLEND_RING_COLORS.length],
+    })),
+  ];
+
+  return (
+    <div className="relative mx-auto flex h-36 w-full max-w-xs items-center justify-center select-none" aria-hidden="true">
+      <svg viewBox="0 0 260 144" className="h-full w-full overflow-visible">
+        <defs>
+          <radialGradient id="blend-core-glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#E59A4D" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#E59A4D" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        {/* Soft central tungsten glow */}
+        <circle cx="130" cy="72" r={blending ? 56 : 44} fill="url(#blend-core-glow)" />
+
+        {/* Interlocking orbital aura rings for each participant */}
+        {members.map((m, idx) => {
+          const spread = members.length === 1 ? 0 : (idx - (members.length - 1) / 2) * 24;
+          const cx = 130 + spread;
+          return (
+            <motion.g
+              key={m.id}
+              initial={reduced ? false : { opacity: 0, scale: 0.7 }}
+              animate={{
+                opacity: 1,
+                scale: blending ? [1, 1.06, 1] : 1,
+                rotate: !reduced && blending ? (idx % 2 === 0 ? 360 : -360) : 0,
+              }}
+              transition={
+                blending
+                  ? { duration: 1.6, repeat: Infinity, ease: 'linear' }
+                  : { type: 'spring', stiffness: 260, damping: 24 }
+              }
+              style={{ originX: `${cx}px`, originY: '72px' }}
+            >
+              <circle
+                cx={cx}
+                cy="72"
+                r="42"
+                fill={m.color}
+                fillOpacity="0.09"
+                stroke={m.color}
+                strokeOpacity="0.72"
+                strokeWidth="1.4"
+                strokeDasharray={idx === 0 ? undefined : '5 3'}
+              />
+            </motion.g>
+          );
+        })}
+
+        {/* Central Fusion Core Badge */}
+        <circle
+          cx="130"
+          cy="72"
+          r="24"
+          className="fill-[#FAF6EE] stroke-[#B86426] dark:fill-[#141210] dark:stroke-[#E59A4D]"
+          strokeWidth="1.5"
+        />
+        <text
+          x="130"
+          y={harmonyPct != null ? '70' : '72'}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-stone-900 dark:fill-stone-50 font-serif text-[14px] font-semibold"
+        >
+          {harmonyPct != null ? `${harmonyPct}%` : members.length > 1 ? `${members.length}×` : '1×'}
+        </text>
+        {harmonyPct != null && (
+          <text
+            x="130"
+            y="84"
+            textAnchor="middle"
+            dominantBaseline="central"
+            className="fill-[#B86426] dark:fill-[#E59A4D] font-mono text-[7px] uppercase tracking-[0.14em]"
+          >
+            BLEND
+          </text>
+        )}
+      </svg>
+    </div>
+  );
+}
+
 // Dedicated Friends & Cinema Blend Hub:
 // Multi-friend 384D Taste Blender (Spotify Blend for cinema), live friend roster with compatibility %,
 // instant Socket.io room invites, and live/48h async room creation.
@@ -670,42 +764,51 @@ export default function FriendsHub({
               </div>
 
               <div className="relative z-10 p-5 sm:p-6 space-y-5">
-                {/* Visual Blend Fusion Stage: You + Selected Friends orbiting a glowing tungsten core */}
-                <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-[#DFD7C8] bg-white/65 px-4 py-5 dark:border-white/10 dark:bg-black/35">
-                  {/* You chip */}
-                  <div className="flex items-center gap-2 rounded-full border border-[#B86426]/60 bg-tungsten-soft px-3 py-1.5 text-xs font-medium text-stone-900 dark:border-[#E59A4D]/60 dark:text-stone-50">
-                    <span className="grid h-5 w-5 place-items-center rounded-full bg-[#B86426] font-serif text-[11px] text-stone-50 dark:bg-[#E59A4D] dark:text-[#11100E]">
-                      {(user?.name || 'Y').charAt(0).toUpperCase()}
-                    </span>
-                    <span>{user?.name || 'You'}</span>
-                  </div>
+                {/* Visual Blend Fusion Stage: Animated Interlocking Orbital Aura + Participant Chips */}
+                <div className="rounded-2xl border border-[#DFD7C8] bg-white/65 px-4 py-4 dark:border-white/10 dark:bg-black/35 space-y-3">
+                  <BlendFusionOrb
+                    youName={user?.name}
+                    selectedFriends={selectedFriends}
+                    blending={blendBusy}
+                    harmonyPct={blendResult?.chemistry?.overallHarmonyPct ?? null}
+                    reduced={Boolean(reduced)}
+                  />
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {/* You chip */}
+                    <div className="flex items-center gap-2 rounded-full border border-[#B86426]/60 bg-tungsten-soft px-3 py-1.5 text-xs font-medium text-stone-900 dark:border-[#E59A4D]/60 dark:text-stone-50">
+                      <span className="grid h-5 w-5 place-items-center rounded-full bg-[#B86426] font-serif text-[11px] text-stone-50 dark:bg-[#E59A4D] dark:text-[#11100E]">
+                        {(user?.name || 'Y').charAt(0).toUpperCase()}
+                      </span>
+                      <span>{user?.name || 'You'}</span>
+                    </div>
 
-                  {selectedFriends.length > 0 ? (
-                    selectedFriends.map((f) => (
-                      <React.Fragment key={f.id}>
-                        <span className="font-serif italic text-sm text-[#B86426] dark:text-[#E59A4D]" aria-hidden="true">
-                          +
-                        </span>
-                        <motion.button
-                          type="button"
-                          initial={reduced ? false : { scale: 0.85, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          onClick={() => toggleFriendInBlend(f.id)}
-                          className="inline-flex items-center gap-2 rounded-full border border-[#D8CFC0] bg-white/90 px-3 py-1.5 text-xs font-medium text-stone-900 hover:border-red-500/60 dark:border-white/20 dark:bg-white/8 dark:text-stone-100 dark:hover:border-red-400/60 cursor-pointer"
-                        >
-                          <span className="grid h-5 w-5 place-items-center rounded-full bg-stone-900 font-serif text-[11px] text-[#E59A4D] dark:bg-stone-800">
-                            {f.name.charAt(0).toUpperCase()}
+                    {selectedFriends.length > 0 ? (
+                      selectedFriends.map((f) => (
+                        <React.Fragment key={f.id}>
+                          <span className="font-serif italic text-sm text-[#B86426] dark:text-[#E59A4D]" aria-hidden="true">
+                            +
                           </span>
-                          <span>{f.name}</span>
-                          <X size={11} className="opacity-65" />
-                        </motion.button>
-                      </React.Fragment>
-                    ))
-                  ) : (
-                    <span className="text-xs text-stone-500 dark:text-stone-400 italic">
-                      + {t('friends.blendBtnSelect')}
-                    </span>
-                  )}
+                          <motion.button
+                            type="button"
+                            initial={reduced ? false : { scale: 0.85, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            onClick={() => toggleFriendInBlend(f.id)}
+                            className="inline-flex items-center gap-2 rounded-full border border-[#D8CFC0] bg-white/90 px-3 py-1.5 text-xs font-medium text-stone-900 hover:border-red-500/60 dark:border-white/20 dark:bg-white/8 dark:text-stone-100 dark:hover:border-red-400/60 cursor-pointer"
+                          >
+                            <span className="grid h-5 w-5 place-items-center rounded-full bg-stone-900 font-serif text-[11px] text-[#E59A4D] dark:bg-stone-800">
+                              {f.name.charAt(0).toUpperCase()}
+                            </span>
+                            <span>{f.name}</span>
+                            <X size={11} className="opacity-65" />
+                          </motion.button>
+                        </React.Fragment>
+                      ))
+                    ) : (
+                      <span className="text-xs text-stone-500 dark:text-stone-400 italic">
+                        + {t('friends.blendBtnSelect')}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Optional Blend Mood Gel Selector */}
