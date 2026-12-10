@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="12%" r="65%">
+      <stop offset="0%" stop-color="#E59A4D" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#0B0A09" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rail" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E59A4D" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#E59A4D" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#E59A4D" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="#0B0A09"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="48" y="48" width="1104" height="534" rx="28" fill="#141210" stroke="#2B2723" stroke-width="2"/>
+  <rect x="48" y="48" width="1104" height="3" fill="url(#rail)"/>
+
+  <!-- 35mm Film-Gate Aperture Monogram -->
+  <g transform="translate(96, 108)">
+    <rect x="0" y="0" width="52" height="40" rx="5" fill="none" stroke="#E59A4D" stroke-width="2.5"/>
+    <path d="M11 0v40M41 0v40M0 11h11M0 20h11M0 29h11M41 11h11M41 20h11M41 29h11" stroke="#E59A4D" stroke-opacity="0.55" stroke-width="2"/>
+    <circle cx="26" cy="20" r="6" fill="#E59A4D"/>
+    <text x="72" y="28" fill="#A8A29E" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="4">3,772 FILMS · 384D SEMANTIC ENGINE</text>
+  </g>
+
+  <!-- Editorial Headline -->
+  <text x="96" y="268" fill="#FAFAF9" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="400">Movie Match</text>
+  <text x="96" y="346" fill="#E59A4D" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="44">Find tonight’s film in thirty seconds.</text>
+
+  <!-- Subtitle -->
+  <text x="96" y="416" fill="#D6D3D1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24">
+    6-round Laplace-BALD active learning · 3D Poster Vault · Friends Cinema Blend
+  </text>
+
+  <!-- Telemetry Pills -->
+  <g transform="translate(96, 476)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="16">
+    <rect x="0" y="0" width="230" height="44" rx="10" fill="#1E1B18" stroke="#E59A4D" stroke-opacity="0.45"/>
+    <text x="115" y="28" text-anchor="middle" fill="#E59A4D">0.35ms P95 SCORING</text>
+
+    <rect x="250" y="0" width="250" height="44" rx="10" fill="#1E1B18" stroke="#2E2A25"/>
+    <text x="375" y="28" text-anchor="middle" fill="#E7E5E4">NASH FAIR CONSENSUS</text>
+
+    <rect x="520" y="0" width="245" height="44" rx="10" fill="#1E1B18" stroke="#2E2A25"/>
+    <text x="642" y="28" text-anchor="middle" fill="#E7E5E4">EN · ES · FR · PT · JA</text>
+  </g>
+</svg>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Moon, Search, Settings, Sun, Volume2, VolumeX } from 'lucide-react';
+import { Moon, Search, Settings, Sun } from 'lucide-react';
 import { useAuth } from '../context/auth';
 import { useLanguage } from '../context/language';
 import { useTheme } from '../context/theme';
@@ -47,8 +47,6 @@ export default function TopNav({
   activeTab = 'calibrate', // 'vault' | 'calibrate' | 'party' | 'archive'
   catalogCount = null,
   archiveCount = 0,
-  soundEnabled = false,
-  onToggleSound = null,
   onOpenCmdK = null,
   onOpenSettings = null,
   onSelectTab, // ('vault' | 'calibrate' | 'party' | 'archive' | 'friends') => void
@@ -162,28 +160,6 @@ export default function TopNav({
           )}
 
           <span aria-hidden="true" className={`hidden sm:block h-3.5 w-px ${dividerTone}`} />
-
-          {onToggleSound && (
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-label={soundEnabled ? 'Mute cinema foley sound' : 'Enable cinema foley sound'}
-              title={soundEnabled ? 'Cinema foley: On' : 'Cinema foley: Off'}
-              className={`relative inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${mutedTone}`}
-            >
-              {soundEnabled ? (
-                <Volume2 size={15} className="text-tungsten" />
-              ) : (
-                <VolumeX size={15} />
-              )}
-              {soundEnabled && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#E59A4D]"
-                />
-              )}
-            </button>
-          )}
 
           <button
             type="button"
