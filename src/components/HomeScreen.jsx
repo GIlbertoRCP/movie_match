@@ -12,13 +12,13 @@ import {
 } from 'lucide-react';
 import TopNav from './TopNav';
 import ContextBar from './ContextBar';
+import FormatStage3D from './FormatStage3D';
 import ScreeningRoom from './ScreeningRoom';
 import TasteFingerprint from './TasteFingerprint';
 import { useGame, roomCodeFromUrl } from '../game/useGame';
 import { useAuth } from '../context/auth';
 import { useLanguage } from '../context/language';
 import { errorMessage } from '../game/errors';
-import { cinemaAudio } from '../utils/cinemaFx';
 import {
   inputClass,
   primaryButton,
@@ -509,113 +509,34 @@ export default function HomeScreen({
 
         {/* ASYMMETRIC 2-COLUMN SPLIT-DESK: Precision Mixing Console (Left) + Sticky Live Screening Ticket (Right) */}
         <div className="grid gap-7 lg:grid-cols-[1.45fr_0.95fr] lg:items-start">
-          {/* LEFT COLUMN: Precision Mixing Console */}
+          {/* LEFT COLUMN: Precision Hardware Console (3D Format Stage + Rotating Mood Aperture + Playable Pool) */}
           <div className="space-y-6">
-            {/* 01 · SESSION FORMAT — Architectural Tactile Cadence Cards */}
-            <section aria-labelledby="desk-format-heading" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2
-                  id="desk-format-heading"
-                  className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten"
-                >
-                  {t('desk.sectionFormat')}
-                </h2>
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-stone-400">
-                  {activeFormatLabel}
-                </span>
-              </div>
+            {/* 01 · SESSION FORMAT — 3D Perspective Monolith Projector Bay */}
+            <FormatStage3D
+              formats={formatCards}
+              selectedFormat={format}
+              onSelectFormat={onChangeFormat}
+              showcaseFilms={showcaseFilms}
+              sectionLabel={t('desk.sectionFormat')}
+            />
 
-              <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label={t('desk.sectionFormat')}>
-                {formatCards.map((card) => {
-                  const Icon = card.icon;
-                  const active = format === card.id;
-                  return (
-                    <button
-                      key={card.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => {
-                        cinemaAudio.shutterClick(active ? 720 : 860);
-                        onChangeFormat?.(card.id);
-                      }}
-                      className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left transition-all cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D] ${
-                        active
-                          ? 'border-[#B86426] bg-stone-900 text-stone-50 shadow-md dark:border-[#E59A4D] dark:bg-[#1E1B18] dark:text-stone-50'
-                          : 'border-[#E5DFD4] bg-[#FBF9F5]/80 text-stone-900 hover:border-stone-400 dark:border-[#26231F] dark:bg-[#161412]/80 dark:text-stone-100 dark:hover:border-stone-600'
-                      }`}
-                    >
-                      {/* Crisp tungsten active rail along top edge */}
-                      <span
-                        aria-hidden="true"
-                        className={`absolute inset-x-0 top-0 h-[2px] transition-opacity ${
-                          active ? 'bg-[#E59A4D] opacity-100' : 'opacity-0'
-                        }`}
-                      />
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${
-                            active
-                              ? 'bg-[#E59A4D]/15 text-[#E59A4D]'
-                              : 'bg-[#EFEAE0] text-stone-700 dark:bg-[#25221E] dark:text-stone-300'
-                          }`}
-                        >
-                          <Icon size={14} aria-hidden="true" />
-                        </span>
-                        <span
-                          className={`font-mono text-[10px] tracking-[0.14em] ${
-                            active ? 'text-[#E59A4D]' : 'text-stone-400 dark:text-stone-500'
-                          }`}
-                        >
-                          MODE {card.code}
-                        </span>
-                      </div>
-
-                      <div className="mt-3.5">
-                        <p className="font-serif text-lg leading-tight">{card.title}</p>
-                        <p
-                          className={`mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${
-                            active ? 'text-[#E59A4D]' : 'text-stone-500 dark:text-stone-400'
-                          }`}
-                        >
-                          {card.meta}
-                        </p>
-                        <p
-                          className={`mt-1.5 text-xs leading-snug ${
-                            active ? 'text-stone-300' : mutedText
-                          }`}
-                        >
-                          {card.desc}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* 02 · MOOD & SEED ANCHOR + 03 · PLAYABLE POOL & BACKLOG */}
-            <section
-              aria-label="Mood and pool controls"
-              className="programme-card rounded-2xl p-5 sm:p-6"
-            >
-              <ContextBar
-                meta={meta}
-                filters={filters}
-                onChangeFilters={onChangeFilters}
-                watchlistInfo={watchlistInfo}
-                onWatchlistChange={onWatchlistChange}
-                poolSize={livePoolSize}
-                region={region}
-                onChangeRegion={onChangeRegion}
-                format={format}
-                onChangeFormat={onChangeFormat}
-                seedMovie={seedMovie}
-                onSelectSeedMovie={onSelectSeedMovie}
-                deskMode
-              />
-            </section>
+            {/* 02 · ROTATING MOOD APERTURE WHEEL + 03 · PLAYABLE POOL & BACKLOG */}
+            <ContextBar
+              meta={meta}
+              filters={filters}
+              onChangeFilters={onChangeFilters}
+              watchlistInfo={watchlistInfo}
+              onWatchlistChange={onWatchlistChange}
+              poolSize={livePoolSize}
+              region={region}
+              onChangeRegion={onChangeRegion}
+              format={format}
+              onChangeFormat={onChangeFormat}
+              seedMovie={seedMovie}
+              onSelectSeedMovie={onSelectSeedMovie}
+              showcaseFilms={showcaseFilms}
+              deskMode
+            />
           </div>
 
           {/* RIGHT COLUMN: Sticky Live Perforated Screening Ticket Blueprint */}

@@ -15,6 +15,7 @@ import {
 import { parseWatchlist, searchCatalog, SUPPORTED_REGIONS } from '../api/soloApi';
 import { useLanguage } from '../context/language';
 import MoodSelector from './MoodSelector';
+import MoodApertureWheel from './MoodApertureWheel';
 import { inputClass, secondaryButton, quietButton, tungstenChip, mutedText } from './ui';
 
 const RUNTIME_OPTIONS = [
@@ -75,8 +76,9 @@ export default function ContextBar({
   onChangeFormat = null,
   seedMovie = null,
   onSelectSeedMovie = null,
+  showcaseFilms = [],
   compact = false,
-  deskMode = false, // Director's Calibration Desk mode: numbered sections, format & CTA owned by Desk/Ticket
+  deskMode = false, // Director's Calibration Desk mode: renders MoodApertureWheel + clean Playable Pool card
   primaryAction = null, // optional right-aligned CTA rendered inside the unified bottom dock
 }) {
   const { t } = useLanguage();
@@ -241,124 +243,127 @@ export default function ContextBar({
     { id: 'watchlist', label: 'Watchlist', icon: ListChecks, count: watchlistCount },
   ];
 
-  return (
-    <div className={deskMode ? 'space-y-6' : 'space-y-4'}>
-      {/* Band 1: Bespoke Animated Cinema Mood Vignette Grid */}
-      <div className="space-y-3">
-        {deskMode && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
-              {t('desk.sectionMood')}
-            </h2>
-            {onSelectSeedMovie && format !== 'bracket' && (
-              <div className="relative w-full sm:w-64">
-                {seedMovie ? (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-tungsten bg-tungsten-soft px-2.5 py-1 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      {seedMovie.posterUrl && (
-                        <img
-                          src={seedMovie.posterUrl}
-                          alt=""
-                          className="h-5 w-3.5 shrink-0 rounded-xs object-cover"
-                        />
-                      )}
-                      <span className="truncate font-medium text-stone-900 dark:text-stone-100">
-                        {seedMovie.title}
-                        {seedMovie.year ? ` (${seedMovie.year})` : ''}
-                      </span>
-                    </div>
+  const deskSeedSlot =
+    onSelectSeedMovie && format !== 'bracket' ? (
+      <div className="relative w-full">
+        {seedMovie ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-[#E59A4D]/60 bg-[#E59A4D]/12 px-2.5 py-1 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              {seedMovie.posterUrl && (
+                <img
+                  src={seedMovie.posterUrl}
+                  alt=""
+                  className="h-5 w-3.5 shrink-0 rounded-xs object-cover"
+                />
+              )}
+              <span className="truncate font-medium text-stone-100">
+                {seedMovie.title}
+                {seedMovie.year ? ` (${seedMovie.year})` : ''}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectSeedMovie(null);
+                setSeedQuery('');
+                setSeedResults([]);
+              }}
+              aria-label="Clear seed film"
+              className="shrink-0 rounded-full p-0.5 text-[#E59A4D] hover:bg-white/10 cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        ) : (
+          <div className="relative">
+            <Search
+              size={13}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400"
+            />
+            <input
+              type="text"
+              value={seedQuery}
+              onChange={(e) => setSeedQuery(e.target.value)}
+              onFocus={() => setSeedFocused(true)}
+              onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
+              placeholder="Start from a film you love…"
+              aria-label="Start from a film you love"
+              className="w-full rounded-lg border border-white/15 bg-white/[0.06] pl-8 pr-7 py-1.5 text-xs text-stone-100 placeholder:text-stone-400 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#E59A4D]"
+            />
+            {seedSearching && (
+              <Loader2
+                size={12}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-stone-400 motion-reduce:animate-none"
+              />
+            )}
+            {seedFocused && seedResults.length > 0 && (
+              <ul
+                role="listbox"
+                aria-label="Matching films"
+                className="programme-card absolute left-0 right-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl py-1 shadow-2xl"
+              >
+                {seedResults.map((m) => (
+                  <li key={m.id}>
                     <button
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
-                        onSelectSeedMovie(null);
+                        onSelectSeedMovie(m);
                         setSeedQuery('');
                         setSeedResults([]);
+                        setSeedFocused(false);
                       }}
-                      aria-label="Clear seed film"
-                      className="shrink-0 rounded-full p-0.5 text-tungsten hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[#EFEAE0] dark:hover:bg-[#25221E] cursor-pointer"
                     >
-                      <X size={12} />
+                      {m.posterUrl ? (
+                        <img
+                          src={m.posterUrl}
+                          alt=""
+                          className="h-8 w-5.5 shrink-0 rounded-xs object-cover bg-stone-200 dark:bg-stone-800"
+                        />
+                      ) : (
+                        <span className="h-8 w-5.5 shrink-0 rounded-xs bg-stone-200 dark:bg-stone-800" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-stone-900 dark:text-stone-100">
+                          {m.title}
+                        </p>
+                        <p className={`truncate text-[11px] ${mutedText}`}>
+                          {m.year ?? '—'}
+                          {m.directors?.[0] ? ` · ${m.directors[0]}` : ''}
+                        </p>
+                      </div>
                     </button>
-                  </div>
-                ) : (
-                  <div className="relative">
-                    <Search
-                      size={13}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500"
-                    />
-                    <input
-                      type="text"
-                      value={seedQuery}
-                      onChange={(e) => setSeedQuery(e.target.value)}
-                      onFocus={() => setSeedFocused(true)}
-                      onBlur={() => setTimeout(() => setSeedFocused(false), 160)}
-                      placeholder="Start from a film you love…"
-                      aria-label="Start from a film you love"
-                      className="w-full rounded-lg border border-[#DFD8CA] bg-[#FBF9F5] pl-8 pr-7 py-1.5 text-xs text-stone-900 placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#B86426] dark:border-[#2C2824] dark:bg-[#141210] dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:ring-[#E59A4D]"
-                    />
-                    {seedSearching && (
-                      <Loader2
-                        size={12}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-stone-400 motion-reduce:animate-none"
-                      />
-                    )}
-                    {seedFocused && seedResults.length > 0 && (
-                      <ul
-                        role="listbox"
-                        aria-label="Matching films"
-                        className="programme-card absolute left-0 right-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl py-1 shadow-xl"
-                      >
-                        {seedResults.map((m) => (
-                          <li key={m.id}>
-                            <button
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => {
-                                onSelectSeedMovie(m);
-                                setSeedQuery('');
-                                setSeedResults([]);
-                                setSeedFocused(false);
-                              }}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[#EFEAE0] dark:hover:bg-[#25221E] cursor-pointer"
-                            >
-                              {m.posterUrl ? (
-                                <img
-                                  src={m.posterUrl}
-                                  alt=""
-                                  className="h-8 w-5.5 shrink-0 rounded-xs object-cover bg-stone-200 dark:bg-stone-800"
-                                />
-                              ) : (
-                                <span className="h-8 w-5.5 shrink-0 rounded-xs bg-stone-200 dark:bg-stone-800" />
-                              )}
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate font-medium text-stone-900 dark:text-stone-100">
-                                  {m.title}
-                                </p>
-                                <p className={`truncate text-[11px] ${mutedText}`}>
-                                  {m.year ?? '—'}
-                                  {m.directors?.[0] ? ` · ${m.directors[0]}` : ''}
-                                </p>
-                              </div>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
+      </div>
+    ) : null;
+
+  return (
+    <div className={deskMode ? 'space-y-6' : 'space-y-4'}>
+      {/* Band 1: Bespoke Rotating Anamorphic Mood Aperture Wheel (Desk) or Vignette Grid (Compact) */}
+      {deskMode ? (
+        <MoodApertureWheel
+          moodPresets={moodPresets}
+          selectedMood={filters.moodPreset ?? null}
+          onSelectMood={setMood}
+          showcaseFilms={showcaseFilms}
+          seedSlot={deskSeedSlot}
+          sectionLabel={t('desk.sectionMood')}
+        />
+      ) : (
         <MoodSelector
           moodPresets={moodPresets}
           selectedMood={filters.moodPreset ?? null}
           onSelectMood={setMood}
           compact={compact}
-          hideHeader={deskMode}
         />
-      </div>
+      )}
 
       {/* Band 1.5: Discovery Format + Optional "Start from a film you love" Seed Search (standard non-desk mode) */}
       {!compact && !deskMode && (onChangeFormat || onSelectSeedMovie) && (
@@ -506,7 +511,13 @@ export default function ContextBar({
       )}
 
       {/* Band 2: Unified Inline Filter Triggers + Pool Count + Primary CTA Dock */}
-      <div className="space-y-2.5 border-t border-[#EAE4D9] pt-5 dark:border-[#2A2622]">
+      <div
+        className={
+          deskMode
+            ? 'programme-card rounded-2xl p-5 space-y-3'
+            : 'space-y-2.5 border-t border-[#EAE4D9] pt-5 dark:border-[#2A2622]'
+        }
+      >
         {deskMode && (
           <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-tungsten">
             {t('desk.sectionFilters')}
@@ -581,10 +592,9 @@ export default function ContextBar({
             </div>
           )}
         </div>
-      </div>
 
-      {/* Expandable Inline Drawer Panel (opens cleanly to whichever tab was clicked) */}
-      {openTab && (
+        {/* Expandable Inline Drawer Panel (opens cleanly inside the Playable Pool card) */}
+        {openTab && (
         <div className="rounded-xl bg-[#F6F2EA]/90 p-4 space-y-3.5 dark:bg-[#13110F]/90">
           <div className="flex items-center justify-between">
             <span className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${mutedText}`}>
@@ -883,6 +893,7 @@ export default function ContextBar({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }
